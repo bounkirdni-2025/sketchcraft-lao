@@ -60,12 +60,15 @@ describe("the upgrade note", () => {
     expect(english["plugins.moved.title"]).toBe(say);
   });
   it("shows once to someone who used the app before, and not again once dismissed", () => {
-    expect(showMovedNotice(() => null, true, false)).toBe(true);
-    expect(showMovedNotice((k) => (k === NOTICE_KEY ? "seen" : null), true, false)).toBe(false);
+    expect(showMovedNotice(() => null, true, false, true)).toBe(true);
+    expect(showMovedNotice((k) => (k === NOTICE_KEY ? "seen" : null), true, false, true)).toBe(false);
   });
   it("is not shown to a new install, or under automation", () => {
-    expect(showMovedNotice(() => null, false, false)).toBe(false);
-    expect(showMovedNotice(() => null, true, true)).toBe(false);
+    expect(showMovedNotice(() => null, false, false, true)).toBe(false);
+    expect(showMovedNotice(() => null, true, true, true)).toBe(false);
+  });
+  it("is not shown in the browser build (/try), which never had the plugins built in (#509)", () => {
+    expect(showMovedNotice(() => null, true, false, false)).toBe(false);
   });
 });
 
