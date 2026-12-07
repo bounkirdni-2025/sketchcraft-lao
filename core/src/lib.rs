@@ -11,6 +11,7 @@ pub mod clock;
 pub mod par;
 pub mod text;
 pub mod animate;
+pub mod animrender;
 pub mod flipbook;
 pub mod plantrace;
 pub mod backups;

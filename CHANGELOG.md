@@ -7,6 +7,14 @@ What changed in each SketchCraft release, newest first. The format follows
 ## [Unreleased]
 
 ### Added
+- **Render the animation as a video.** When a model has keys, the Render window has an **Image / Animation** switch.
+  **Animation** adds **Frames … to …** (the Animate range to start with) at a frame rate, and keeps Size, Quality and
+  Sun. **Render video…** asks where to save an .mp4, then draws every frame with the photoreal path tracer from the
+  window's view (the model posed at each frame; nothing is edited and nothing goes on the Undo list), showing the newest
+  frame and "N of M frames"; **Stop** saves nothing, and the .mp4 only appears once it is whole. Without ffmpeg it says
+  so and offers to save the frames as pictures. **Render with Blender** in Animation mode hands Blender the animation as
+  keyframes (nested groups, each turning about its centre; hidden objects as held hide keys) and Blender writes the .mp4
+  itself. The Dope Sheet's Export now offers .mp4 as well as .gif. Refs #412.
 - **Edges to tubes (a plugin download).** Select edges, an arc or a curve and choose **File › Plugins › Edges to tubes…**
   to get a solid round or square tube along each run: handrails, pipes, wires, cables and frames. Pick the diameter (or
   width and height), the sides around a round tube, **Mitred (joined)** corners or **Separate pieces** (a tube for every

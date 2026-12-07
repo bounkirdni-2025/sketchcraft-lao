@@ -129,7 +129,7 @@ fn the_render_folder_is_private_and_unguessable() {
     let start = || {
         sketchcraft::blender::start(sketchcraft::blender::Setup {
             blender: &fake, model: &model, eye: [5.0, 5.0, 5.0], target: [0.0; 3], fov: 40.0, sun: [1.0, 1.0, 1.0],
-            width: 16, height: 16, samples: 1, extra: json!({}),
+            width: 16, height: 16, samples: 1, extra: json!({}), animation: None,
         })
         .unwrap()
     };

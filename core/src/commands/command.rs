@@ -1420,12 +1420,26 @@ pub enum Command {
         ground_color: Option<String>,
         #[serde(default)]
         background: Option<String>,
+        /// an .mp4 to write: render the animation (frames `start`..`end` at `fps`, as `anim_render` numbers them) as real
+        /// keyframes in Blender, which writes the video itself. None: one picture, as before.
+        #[serde(default)]
+        video: Option<String>,
+        #[serde(default)]
+        start: Option<usize>,
+        #[serde(default)]
+        end: Option<usize>,
+        #[serde(default)]
+        fps: Option<f64>,
         #[serde(flatten)]
         opts: RenderOpts,
     },
     /// How the Blender render is going: {running, sample, samples, stage, seconds}, and when done {image (PNG data
-    /// URL), blend (the scene, to open in Blender)} or {error}.
-    BlenderStatus,
+    /// URL), blend (the scene, to open in Blender)} or {error}. A video render says {frame, frames} and {video} when done,
+    /// and gives `preview` (the newest frame) when it has moved past `have` frames.
+    BlenderStatus {
+        #[serde(default)]
+        have: usize,
+    },
     /// Stop the Blender render.
     BlenderStop,
     /// Photoreal render (path traced): sun from azimuth (degrees from north,
@@ -1644,6 +1658,63 @@ pub enum Command {
         #[serde(flatten)]
         opts: RenderOpts,
     },
+    /// Render the animation as a video, in the background (#412): each frame of `start`..`end` (numbered from the start of the
+    /// animation's range; default all of it) at `fps` (default the animation's), the model posed at its time, drawn with the
+    /// photoreal path tracer from one camera, joined by ffmpeg into an H.264 .mp4 at `path`. `anim_render_status` follows
+    /// it. The look options are `photoreal`'s. Never touches the model. The person's alone (it writes a file and starts
+    /// ffmpeg).
+    AnimRender {
+        path: String,
+        #[serde(default)]
+        start: Option<usize>,
+        #[serde(default)]
+        end: Option<usize>,
+        #[serde(default)]
+        fps: Option<f64>,
+        #[serde(default = "pt_samples")]
+        samples: u32,
+        #[serde(default = "pt_bounces")]
+        bounces: u32,
+        #[serde(default)]
+        sun_azimuth: Option<f64>,
+        #[serde(default = "pt_altitude")]
+        sun_altitude: f64,
+        #[serde(default)]
+        date: Option<String>,
+        #[serde(default)]
+        time: Option<String>,
+        #[serde(default)]
+        utc_offset: Option<f64>,
+        #[serde(default = "pt_sun")]
+        sun_strength: f32,
+        #[serde(default = "yes")]
+        denoise: bool,
+        #[serde(default = "pt_exposure")]
+        exposure: f32,
+        #[serde(default = "pt_exposure")]
+        sky_strength: f32,
+        #[serde(default)]
+        background: Option<String>,
+        #[serde(default = "yes")]
+        ground: bool,
+        #[serde(default)]
+        ground_color: Option<String>,
+        #[serde(default)]
+        warmth: f32,
+        #[serde(flatten)]
+        opts: RenderOpts,
+    },
+    /// How the video render is going: {running, done, total, stage, seconds}; `preview` (a small PNG data URL of the
+    /// newest frame) when it has moved past `have` frames; and when over {saved, seconds_of_video}, {stopped} or
+    /// {error, ffmpeg_missing}.
+    AnimRenderStatus {
+        #[serde(default)]
+        have: usize,
+    },
+    /// Stop the video render (nothing is saved).
+    AnimRenderStop,
+    /// Save the frames of the video render as PNG pictures in `folder` (for when ffmpeg isn't installed).
+    AnimRenderFrames { folder: String },
     /// Read-only: the animation: fps, range, and each animated object's keys by channel.
     AnimInfo {
         #[serde(default)]
