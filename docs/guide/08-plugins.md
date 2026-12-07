@@ -9,7 +9,7 @@ Two plugins come with the app (Cut list and Map region). The rest are free
 downloads: **File › Plugins ▸ Get more plugins…** opens
 [trysketchcraft.com/plugins](https://trysketchcraft.com/plugins/) in your browser;
 download one, then **Manage plugins… › Install from file…**. Trace a GIF, Shelf unit,
-Stud wall, Copy along a path, Scatter, Blueprint trace and Selection filters are downloads, described below. A downloaded plugin may come with a
+Stud wall, Copy along a path, Scatter, Blueprint trace, Edges to tubes, Unfold to flat and Selection filters are downloads, described below. A downloaded plugin may come with a
 sample file of its own (Trace a GIF has a dancing bird).
 
 ## The plugins
@@ -43,6 +43,21 @@ sample file of its own (Trace a GIF has a dancing bird).
   many didn't fit the spacing) before anything is built; there is a cap of 5000 in one go. They come out as instances of
   your components, in one group, and one Undo takes them all away. It works on flat faces and on terrain made from
   contours. **Scatter: sample hill** draws a hill, a tree and a painted path to try it on.
+- **Edges to tubes** (a download): select edges, an arc or a curve (a stair rail path will do) and choose **File › Plugins ›
+  Edges to tubes…** to get a solid tube along each run. Pick **Round** (a diameter, and how many sides around) or **Square**
+  (a width and a height; the width lies level where the run is level). **Mitred (joined)** corners carry one tube through the
+  bends; **Separate pieces** makes a tube for every edge. The ends can be **Capped**, **Open** (a hollow shell, not a solid) or
+  **Rounded** (round tubes). **Each run in its own group** keeps the runs apart; **All in one group** puts them in a group
+  called Tubes. **Remove the original edges** takes the lines away. A bend sharper than 135 degrees ends the tube there and
+  starts another. There is a cap of 500 edges in a run and 1500 in one go. One Undo takes it all away. **Edges to tubes:
+  sample rail** draws a bent run, an arc and a stair rail path to try it on.
+- **Unfold to flat** (a download): click a group, or pick faces, and choose **File › Plugins › Unfold to flat…** to lay
+  them flat on the ground beside the model as a net: a cutting pattern, a cardboard model, a papercraft kit, sheet metal. The
+  faces unfold along the edges they share. Where a net would run over itself (a ball, say) it is cut there and carried on as
+  another piece; each piece is a group, laid out apart from the others. **Dash the fold lines** marks the folds, **Glue tabs
+  on cut edges** adds a tab of the size you give to one side of each edge that is glued, and **Sheet thickness** makes each
+  piece a solid sheet (for the Cut list). A table lists the pieces and their areas, which add up to the area of the faces.
+  The model is not changed, and one Undo removes the net. **Unfold to flat: sample** draws a hip roof to try it on.
 - **Selection filters** (a download): narrow what is selected, from **File › Plugins**. **Keep only edges / faces / groups /
   components** drops the other kinds from the selection (or selects every one of that kind when nothing is selected);
   **Keep only a tag…** and **Keep only a material…** ask which; **Select all of the same component** and **Select all faces

@@ -21,8 +21,14 @@ pub enum Command {
     Polygon { points: Vec<[f64; 3]> },
     /// Many planar polygons in one command (a map's roads, a terrain's pieces): `items`, each a list of points. Answers
     /// `faces` in the same order, null for one that couldn't be made (too few points, not flat, no area), and how many
-    /// `failed`. At most 20,000.
-    Polygons { items: Vec<Vec<[f64; 3]>> },
+    /// `failed`. At most 20,000. With `exact`, each is made as given: its winding kept (a flat face looking down stays
+    /// looking down, so a closed shell built from outward-wound faces stays whole) and never cut into a coplanar face
+    /// beside it, so it is for building a complete shell in one go.
+    Polygons {
+        items: Vec<Vec<[f64; 3]>>,
+        #[serde(default)]
+        exact: bool,
+    },
     /// Connected lines; if the last point closes the loop, a face is made.
     Line { points: Vec<[f64; 3]> },
     /// Circle (or regular polygon with few `segments`) as a face.
