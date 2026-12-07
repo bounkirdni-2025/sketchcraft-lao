@@ -171,6 +171,8 @@ const WRITES: &[(&str, &str, &[&str])] = &[
     ("animate", "path", &["mp4", "mov", "gif"]),
     ("flipbook_export", "path", &["mp4", "gif"]),
     ("anim_export", "path", &["mp4", "gif"]),
+    ("anim_render", "path", &["mp4"]),
+    ("render_blender", "video", &["mp4"]),
     ("export_sheets", "path", &["pdf", "svg", "dxf"]),
     ("sheet_render", "path", &["png"]),
     ("blueprint", "path", &["pdf"]),
@@ -671,7 +673,7 @@ mod tests {
         for ok in ["rect", "pushpull", "move", "info", "render"] {
             assert!(permits(&c, ok), "{ok}");
         }
-        for no in ["undo", "redo", "save_text", "install_plugin", "plugin_enable", "remove_plugin", "reveal", "skins", "save_skin", "add_location", "photoreal", "video_finish", "save", "open", "import_obj", "import_sketchcraft", "export_obj", "new", "animate", "flipbook_export", "anim_export", "plugins", "made_up"] {
+        for no in ["undo", "redo", "save_text", "install_plugin", "plugin_enable", "remove_plugin", "reveal", "skins", "save_skin", "add_location", "photoreal", "video_finish", "save", "open", "import_obj", "import_sketchcraft", "export_obj", "new", "animate", "flipbook_export", "anim_export", "anim_render", "anim_render_status", "anim_render_stop", "anim_render_frames", "plugins", "made_up"] {
             assert!(!permits(&c, no), "{no}");
         }
         assert!(vet(&c, &mut json!({"cmd": "render", "out": "/tmp/x.png"})).is_err());
