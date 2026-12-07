@@ -1533,6 +1533,7 @@ export default {
   "app.cutHeight": "Độ cao cắt (nhập độ cao, Enter)",
   "app.matched": "Đã khớp. Mô hình nằm trên ảnh; xoay để thoát, nhấp \"{name}\" trong Góc nhìn để quay lại.",
   "app.didntWork": "Không thành công",
+  "app.working": "Đang xử lý…",
   "app.undid": "Đã hoàn tác một thay đổi của {origin}",
   "app.redid": "Đã làm lại một thay đổi của {origin}",
   "app.cantSave": "Không lưu được mô hình của bạn: {error}",

@@ -886,6 +886,17 @@ fn axes_shown(root: &Model, ctx: Option<u32>) -> Option<[[f64; 3]; 3]> {
     crate::model::axes_through(t, local).or(root.axes)
 }
 
+/// What a scene says about where the person is working, and nothing of the drawing (see `Live::scene_binary_since`): the
+/// open group, the drawing axes. The page takes these onto the scene it holds.
+pub fn context_head(root: &Model) -> Value {
+    json!({
+        "activeGroup": root.active_group,
+        "editing": Value::Null,
+        "editTransform": glam::DMat4::IDENTITY.to_cols_array(),
+        "axes": axes_shown(root, None),
+    })
+}
+
 // ---- incremental scenes (#34) ----------------------------------------------------------------------------------
 
 /// What a scene was made from and how its lists are laid out: the next scene can be sent as what changed since.

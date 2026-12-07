@@ -251,6 +251,8 @@ pub struct Engine {
     pub anim_at: Option<f64>,
     /// bumps on every change to the model (progressive renders start over)
     revision: u64,
+    /// `revision`, less the changes that only move where the person works (Edit, Close): what the drawn scene depends on (#559)
+    geo_revision: u64,
     /// a photoreal render in progress
     pt: Option<crate::pt::Progress>,
     /// a Blender render in progress or just finished (`render_blender`)
@@ -576,6 +578,7 @@ impl Engine {
         if let Some(b) = self.batch.as_mut() {
             self.model = b.0.clone();
             self.revision += 1;
+            self.geo_revision += 1;
             b.1 = self.revision;
         }
         self.redo.clear();
@@ -716,11 +719,13 @@ impl Engine {
                 if self.model.active_group != group {
                     self.model.active_group = group;
                     self.revision += 1;
+                    self.geo_revision += 1;
                 }
                 let ctx = self.batch_ctx.filter(|d| self.model.definitions.contains_key(d));
                 if self.ctx != ctx {
                     self.ctx = ctx;
                     self.revision += 1;
+                    self.geo_revision += 1;
                 }
             }
             // a batch whose commands were all refused (or changed nothing) is no step: Undo would do nothing visible
@@ -759,6 +764,7 @@ impl Engine {
         self.redo_origins.clear();
         self.drawings.clear();
         self.revision += 1;
+        self.geo_revision += 1;
     }
 
     /// The model a call began with (the snapshot is consumed).
@@ -786,6 +792,7 @@ impl Engine {
         self.redo_origins.clear();
         self.drawings.clear();
         self.revision += 1;
+        self.geo_revision += 1;
     }
 
     /// Was a batch open when the snapshot was taken?
@@ -896,6 +903,7 @@ impl Engine {
         self.read_only = None;
         self.oversize = over;
         self.revision += 1;
+        self.geo_revision += 1;
         self.trim_undo();
         Ok(repair)
     }
@@ -909,6 +917,11 @@ impl Engine {
     /// whether a command changed anything.
     pub fn revision(&self) -> u64 {
         self.revision
+    }
+
+    /// `revision`, but not moved by Edit or Close: when it is the same as at the last scene, the drawing of the model is too.
+    pub fn geo_revision(&self) -> u64 {
+        self.geo_revision
     }
 
     /// Build (or replace, or remove) the environment around the model: one
@@ -1036,6 +1049,9 @@ impl Engine {
         }
         if mutates || matches!(cmd, Command::Undo | Command::Redo) {
             self.revision += 1;
+            if !matches!(cmd, Command::Edit { .. } | Command::Close) {
+                self.geo_revision += 1;
+            }
         }
         // everything needed to put things back as they were
         let saved = mutates.then(|| (self.model.clone(), self.ctx, self.names.clone(), self.undo.len()));

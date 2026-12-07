@@ -51,7 +51,7 @@ import { LiveRig, LiveSky } from "./viewport/liverig";
 import { PANES, PANE_DIRS, isFlatView, paneAt, paneBox, paneLabel, type PaneName } from "./viewport/quad";
 import { FACE_OFFSET, FACE_OFFSET_UNDER_PICTURES, PICTURE_OFFSET } from "./viewport/depth";
 import { FIT_RADIUS_FLOOR,MAX_PERSPECTIVE_NEAR, fitDistance, fitRadius, perspectiveNear } from "./viewport/fit";
-import { styledEdges, averagedNormals, smoothNormals } from "./viewport/edges";
+import { styledEdges, averagedNormals, smoothNormals, cornerColors } from "./viewport/edges";
 import { adoptPainted, checkerTexture, forgetPainted, profileMaterial, setGpuMaxTexture, textureFor, beginTextures, trimTextures } from "./viewport/materials";
 import { DEFAULT_TPAINT, decodePixels, Painter, sampleRgba, stroke3DCommand, trisOf, uvAt } from "./texturepaint";
 import { UP, r4, r6, MIN_LEN, arr, circleThrough, bulgeThrough, basis, arcPoints, offsetOutline } from "./viewport/geometry";
@@ -229,6 +229,8 @@ export default function Viewport(props: Props) {
     spaceUsed: boolean;
     /** the meshes of the last plain build, which a delta can change in place (see `patchModel`) */
     built: { rev: number; key: string; geo: THREE.BufferGeometry; bgeo: THREE.BufferGeometry; outline: THREE.BufferGeometry | null; edge: THREE.BufferGeometry | null; pick: THREE.Mesh; core: number } | null;
+    /** the `srev` of the scene the meshes were last built or patched from (a scene that says it draws the same needs no build, #559) */
+    drawn: number | null;
     fitted: boolean;
     fitNext: boolean;
     section: THREE.Plane | null;
@@ -248,7 +250,7 @@ export default function Viewport(props: Props) {
     labels: LabelSpec[];
     liveLabels: LabelSpec[];
     labelEls: Map<string, HTMLDivElement>;
-  }>({ press: null, labels: [], liveLabels: [], labelEls: new Map(), op: null, last: null, lastAt: -1, lock: null, hover: null, hoverEdge: null, wall: null, rooms: [], cutaway: null, snap: null, shiftLock: false, zoomY: null, space: false, spaceUsed: false, built: null, fitted: false, fitNext: false, section: null, segs: { circle: 24, polygon: 6, spline: DEFAULT_SPLINE_SEGMENTS, loop: 1, loopT: null }, loopRing: null, rightDown: null, menuAt: -1e9, panAt: -1e9, selOverride: null });
+  }>({ press: null, labels: [], liveLabels: [], labelEls: new Map(), op: null, last: null, lastAt: -1, lock: null, hover: null, hoverEdge: null, wall: null, rooms: [], cutaway: null, snap: null, shiftLock: false, zoomY: null, space: false, spaceUsed: false, built: null, drawn: null, fitted: false, fitNext: false, section: null, segs: { circle: 24, polygon: 6, spline: DEFAULT_SPLINE_SEGMENTS, loop: 1, loopT: null }, loopRing: null, rightDown: null, menuAt: -1e9, panAt: -1e9, selOverride: null });
 
   /** render on demand: decides each animation frame whether the view needs drawing */
   const frameWatch = useRef<FrameWatch | null>(null);
@@ -554,7 +556,8 @@ export default function Viewport(props: Props) {
     let paneNamesNow: string[] = [];
     const loop = () => {
       // put away under the Layout workspace: nothing moves, nothing is drawn, until it shows again
-      if (live.current.paused) {
+      // (dev builds: a timing test stops the drawing, so software drawing of a big model doesn't hide what the page's own code costs)
+      if (live.current.paused || (import.meta.env.DEV && (window as unknown as Record<string, unknown>).__pauseRender)) {
         frames.invalidate();
         raf = requestAnimationFrame(loop);
         return;
@@ -1157,6 +1160,7 @@ export default function Viewport(props: Props) {
     const T = t.current;
     const whole = live.current.scene;
     if (!T || !whole) return;
+    st.current.drawn = whole.srev ?? null;
     // a scene with repeated components: they are drawn as instances (the lists below are the rest of the scene), unless the
     // look needs every triangle in one list; then the page expands them (instanced.ts) and draws them as before
     const instanced = instancingFor(whole, live.current.styles, cageEd.current?.o.group ?? null);
@@ -1202,9 +1206,7 @@ export default function Viewport(props: Props) {
     geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
     // colors come per triangle; each corner gets its triangle's color
     const corners = (c: ArrayLike<number>) => {
-      const out = new Float32Array(c.length * 3);
-      for (let t = 0; t < c.length / 3; t++) for (let k = 0; k < 3; k++) out.set([c[t * 3], c[t * 3 + 1], c[t * 3 + 2]], t * 9 + k * 3);
-      return new THREE.BufferAttribute(out, 3);
+      return new THREE.BufferAttribute(cornerColors(c), 3);
     };
     // vertex colours (an rgb tint per vertex) multiply the face colour, so a white material shows them pure
     const vc = live.current.styles.vertexColors !== false && s.vcolors?.length === s.positions.length ? s.vcolors : null;
@@ -1635,10 +1637,14 @@ export default function Viewport(props: Props) {
     const T = t.current;
     const b = st.current.built;
     const p = s.patch;
-    if (!T || !b || !p || b.rev !== p.baseRev || b.key !== JSON.stringify(live.current.styles) || st.current.section || st.current.cutaway || s.srev == null) return false;
+    const no = (why: string) => {
+      if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__patchWhy = why;
+      return false;
+    };
+    if (!T || !b || !p || b.rev !== p.baseRev || b.key !== JSON.stringify(live.current.styles) || st.current.section || st.current.cutaway || s.srev == null) return no(!b ? "no plain build to follow" : !p ? "no patch" : b.rev !== p.baseRev ? `rev ${b.rev} vs base ${p?.baseRev}` : "style/section");
     // (a style that needs more than the plain meshes, or something that was not in the first build, builds it all)
-    if (s.edgeStyle?.length || s.seams?.length || s.ghostEdges?.length || s.vcolors?.length || s.triTex.some((i) => i >= 0) || (s.activeGroup != null || s.editing != null) && live.current.styles.hideRest) return false;
-    if (b.core > T.model.children.length) return false;
+    if (s.edgeStyle?.length || s.seams?.length || s.ghostEdges?.length || s.vcolors?.length || s.triTex.some((i) => i >= 0) || (s.activeGroup != null || s.editing != null) && live.current.styles.hideRest) return no("extras in scene");
+    if (b.core > T.model.children.length) return no("core");
     modelHead(s);
     // the arrays of each mesh, changed as the scene's were
     const put = (g: THREE.BufferGeometry, name: string, ops: [number, number, number][], stride: number, add: Float32Array) => {
@@ -1659,9 +1665,7 @@ export default function Viewport(props: Props) {
       return true;
     };
     const corners = (c: Float32Array) => {
-      const out = new Float32Array(c.length * 3);
-      for (let t = 0; t < c.length / 3; t++) for (let k = 0; k < 3; k++) out.set([c[t * 3], c[t * 3 + 1], c[t * 3 + 2]], t * 9 + k * 3);
-      return out;
+      return cornerColors(c);
     };
     const a = p.added;
     const shade = smoothNormals(a.positions);
@@ -1696,6 +1700,7 @@ export default function Viewport(props: Props) {
     }
     liveRef.current.tris = s.triFace.length;
     b.rev = s.srev;
+    st.current.drawn = s.srev;
     modelTail(T, s, b.pick, []);
     return true;
   }
@@ -1710,9 +1715,16 @@ export default function Viewport(props: Props) {
       else exitCage();
     }
     const tView = performance.now();
-    const patched = !!scene.patch && patchModel(scene);
-    if (!patched) buildModel();
-    if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__viewTimes = { kind: patched ? "patch" : "build", ms: performance.now() - tView };
+    // the engine says only the open group moved: the meshes are the ones drawn already (Hide Rest and an open component draw from it, so they build)
+    const same = !!scene.same && scene.sameBase === st.current.drawn && scene.srev != null && !live.current.styles.hideRest && scene.editing == null && !cageEd.current;
+    if (same) {
+      modelHead(scene);
+      st.current.drawn = scene.srev!;
+      if (st.current.built) st.current.built.rev = scene.srev!;
+    }
+    const patched = !same && !!scene.patch && patchModel(scene);
+    if (!same && !patched) buildModel();
+    if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__viewTimes = { kind: same ? "same" : patched ? "patch" : "build", ms: performance.now() - tView };
     if (!st.current.fitted || st.current.fitNext) {
       st.current.fitted = true;
       st.current.fitNext = false;
@@ -1802,7 +1814,13 @@ export default function Viewport(props: Props) {
   // ---------------------------------------------------------------- helpers
   const sceneNow = () => live.current.scene!;
   const selNow = () => st.current.selOverride ?? live.current.sel;
-  const faceById = (id: number) => sceneNow().faces.find((f) => f.id === id) ?? null;
+  // (by id from a table made once for each scene: a hover looks a face up at every move, and a big model has 200,000 of them, #559)
+  const faceTable = useRef<{ scene: Scene; byId: Map<number, FaceInfo> } | null>(null);
+  const faceById = (id: number) => {
+    const s = sceneNow();
+    if (faceTable.current?.scene !== s) faceTable.current = { scene: s, byId: new Map(s.faces.map((f) => [f.id, f])) };
+    return faceTable.current.byId.get(id) ?? null;
+  };
   const groupOfFace = (id: number) => faceById(id)?.group ?? null;
 
   function rect() {
@@ -2097,18 +2115,31 @@ export default function Viewport(props: Props) {
     const m = new THREE.Vector2(e.clientX - r.left, e.clientY - r.top);
     const hit = pick(e);
     const R = ray(e);
-    const sc = (p: THREE.Vector3) => {
-      const q = p.clone().project(T.camera);
-      return new THREE.Vector2((q.x * 0.5 + 0.5) * r.width, (-q.y * 0.5 + 0.5) * r.height);
-    };
     let best: { id: number; d: number } | null = null;
+    // (a model of a million lines: this runs on every mouse move and click, so the lines that are nowhere near the cursor are
+    // turned down with plain numbers, no vectors made, and a group's answer is worked out once; #559)
+    T.camera.updateMatrixWorld();
+    const me = new THREE.Matrix4().multiplyMatrices(T.camera.projectionMatrix, T.camera.matrixWorldInverse).elements;
+    const sx = (x: number, y: number, z: number) => ((me[0] * x + me[4] * y + me[8] * z + me[12]) / (me[3] * x + me[7] * y + me[11] * z + me[15]) * 0.5 + 0.5) * r.width;
+    const sy = (x: number, y: number, z: number) => (-((me[1] * x + me[5] * y + me[9] * z + me[13]) / (me[3] * x + me[7] * y + me[11] * z + me[15])) * 0.5 + 0.5) * r.height;
+    const closed = new Map<number | null, boolean>();
+    const tool = live.current.tool;
+    const xray = live.current.styles.xray;
     for (const ed of s.edgeList) {
-      if (ed.soft && !live.current.styles.xray && live.current.tool !== "flipedge" && live.current.tool !== "insertloop") continue;
+      if (ed.soft && !xray && tool !== "flipedge" && tool !== "insertloop") continue;
+      const ax = sx(ed.a[0], ed.a[1], ed.a[2]), ay = sy(ed.a[0], ed.a[1], ed.a[2]);
+      const bx = sx(ed.b[0], ed.b[1], ed.b[2]), by = sy(ed.b[0], ed.b[1], ed.b[2]);
+      // a line is no nearer than the box round its ends
+      if ((ax < m.x - 5 && bx < m.x - 5) || (ax > m.x + 5 && bx > m.x + 5) || (ay < m.y - 5 && by < m.y - 5) || (ay > m.y + 5 && by > m.y + 5)) continue;
       // edges inside a closed group belong to the group: the click takes the group.
       // Flip edge is the exception: it works on terrain, which is always a group (like the other Sandbox tools)
-      if (live.current.tool !== "flipedge" && selectableGroup(ed.group) != null) continue;
-      const a = sc(V(ed.a));
-      const b = sc(V(ed.b));
+      if (tool !== "flipedge") {
+        let c = closed.get(ed.group);
+        if (c === undefined) closed.set(ed.group, (c = selectableGroup(ed.group) != null));
+        if (c) continue;
+      }
+      const a = new THREE.Vector2(ax, ay);
+      const b = new THREE.Vector2(bx, by);
       const ab = b.clone().sub(a);
       const tt = Math.max(0, Math.min(1, m.clone().sub(a).dot(ab) / Math.max(ab.lengthSq(), 1e-9)));
       const d = a.clone().addScaledVector(ab, tt).distanceTo(m);

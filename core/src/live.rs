@@ -53,7 +53,24 @@ struct Force {
 const KEPT_THEIRS: &str = "This call used up its time, and someone else saved this model while it ran, so it was NOT put back as a whole: their work was kept.";
 
 /// How often the file is written while one agent call runs many commands (the last write is when the call ends).
+/// What a scene was drawn from, in numbers: a later scene with the same ones draws the same (see `Live::scene_binary_since`).
+#[derive(Clone, PartialEq)]
+struct SameStamp {
+    seq: u64,
+    geo: u64,
+    loads: u64,
+    next_id: u32,
+    counts: [usize; 6],
+}
+
 const CALL_FLUSH_EVERY: Duration = Duration::from_secs(2);
+
+/// A model with more than this many faces, placements and groups (`weight`) is saved a moment after the person's change, not
+/// inside it: writing the whole file took 0.3 to 0.5 s of every edit of a 220,000-face interior, so every click waited for
+/// the disk (#559). Smaller models are written at once, as before.
+const DEFER_ABOVE: usize = 30_000;
+/// How long a change of a big model waits for the next one before it is written (the app's poll, every 0.7 s, writes it then).
+const DEFER_FOR: Duration = Duration::from_millis(1500);
 
 /// One agent call in progress (see `Live::begin_call`).
 struct CallMode {
@@ -123,6 +140,8 @@ pub struct Live {
     pub engine: Engine,
     /// the scene last sent to a viewport as bytes, what it was made from and how it is laid out: the next one can be a delta (#34)
     scene_cache: std::sync::Mutex<Option<crate::scene::SceneCache>>,
+    /// what the last scene sent was made from, to tell when the next one would draw the same (only Edit and Close moved, #559)
+    same_cache: std::sync::Mutex<Option<SameStamp>>,
     scene_seq: std::sync::atomic::AtomicU64,
     pub doc: PathBuf,
     seen: Option<FileStamp>,
@@ -145,6 +164,9 @@ pub struct Live {
     retry_after: Option<SystemTime>,
     /// memory holds work the file doesn't (a save failed): never replaced without keeping it first
     dirty: bool,
+    /// a big model's change that is not written yet (see `DEFER_ABOVE`): since when. Written within `DEFER_FOR`, by the next
+    /// command, the app's poll, or when the program ends.
+    deferred_since: Option<crate::clock::Instant>,
     /// the side file that holds work set aside; the notice about it stays while the file does
     sticky: Option<PathBuf>,
     /// the last forced backup per origin: when, and how big the file was
@@ -245,7 +267,7 @@ impl Live {
     }
 
     fn blank(engine: Engine, doc: PathBuf, persist: bool) -> Self {
-        Live { engine, scene_cache: Default::default(), scene_seq: Default::default(), doc, seen: None, persist, last_backup: None, notice: None, notice_at: None, notice_repair: None, unsaved_batch: false, batch_weight: 0, batch_destructive: false, blocked: false, retry_after: None, dirty: false, sticky: None, last_forced: HashMap::new(), held: false, own_side: vec![], person_view: false, loads: 0, call: None, flush_every: CALL_FLUSH_EVERY, hook: None, aside_fault: false, lock_told: false }
+        Live { engine, scene_cache: Default::default(), same_cache: Default::default(), scene_seq: Default::default(), doc, seen: None, persist, last_backup: None, notice: None, notice_at: None, notice_repair: None, unsaved_batch: false, batch_weight: 0, batch_destructive: false, blocked: false, retry_after: None, dirty: false, deferred_since: None, sticky: None, last_forced: HashMap::new(), held: false, own_side: vec![], person_view: false, loads: 0, call: None, flush_every: CALL_FLUSH_EVERY, hook: None, aside_fault: false, lock_told: false }
     }
 
     /// A model that is not saved anywhere.
@@ -623,6 +645,29 @@ impl Live {
         if self.persist && self.engine.close_expired_batch() {
             self.finish_batch();
         }
+        if self.deferred_since.is_some_and(|t| t.elapsed() >= DEFER_FOR) {
+            self.flush_deferred();
+        }
+    }
+
+    /// Write what a big model's change left in memory (see `DEFER_ABOVE`). Its own save, with the checks every save has: if
+    /// another program saved in the meantime theirs wins and this is set aside.
+    pub fn flush_deferred(&mut self) {
+        if self.deferred_since.take().is_none() || !self.persist || self.engine.read_only.is_some() || self.engine.in_batch() {
+            return;
+        }
+        if self.doc.exists() && !self.blocked && stamp(&self.doc) != self.seen {
+            self.take_theirs_after_batch();
+            return;
+        }
+        match self.save_with(None) {
+            Ok(()) => self.dirty = false,
+            Err(SaveErr::Moved) => self.take_theirs_after_batch(),
+            Err(e) => {
+                self.dirty = true;
+                self.set_notice(format!("Couldn't save your model: {e}"));
+            }
+        }
     }
 
     /// What a closed batch that shrank the model a lot, or ran something destructive, forces a backup for.
@@ -688,6 +733,11 @@ impl Live {
             return if matches!(caller, Caller::Ui) { self.restore_command(name, cmd) } else { json!({"ok": false, "error": format!("\"{name}\" isn't available to plugins or agents")}) };
         }
         let origin = Origin::of(caller);
+        // a big model's last change is written before anything that reads, replaces or backs up the file, and before an agent's or
+        // a plugin's commands (their saves are planned from the file)
+        if self.deferred_since.is_some() && (DESTRUCTIVE.contains(&name) || !matches!(caller, Caller::Ui) || name.starts_with("import") || matches!(name, "new" | "open" | "save" | "restore_backup" | "list_backups" | "begin_batch")) {
+            self.flush_deferred();
+        }
         // the person edits (or opens a batch of their own) while a plugin run or an agent's batch is open: that batch ends
         // here (its work is saved first, as its own undo step), so the person's edits are never held inside someone
         // else's batch that a crash would lose. The app's OWN batch is not that: a batch it opened groups its own commands.
@@ -734,7 +784,9 @@ impl Live {
             self.blocked = false;
         }
         // inside a batch (a plugin run) the file is written once, when the batch ends
-        let changed = r["ok"] == true && self.engine.revision() != before;
+        // (opening or closing a group or component only moves where the person is working: it is not in the file, and on a big
+        // model writing the whole file for it was the delay of Edit and Close, #559)
+        let changed = r["ok"] == true && self.engine.revision() != before && !matches!(name, "edit" | "close");
         if self.engine.in_batch() {
             if name == "begin_batch" && !self.unsaved_batch {
                 self.batch_weight = size_before;
@@ -770,6 +822,16 @@ impl Live {
             let size_after = size(&self.engine);
             let shrank = !matches!(name, "undo" | "redo") && size_before > 0 && size_after * 4 < size_before * 3;
             let batch = if had_batch { self.batch_force() } else { None };
+            // a big model: written in a moment (by the next command or the poll), not inside this one
+            if batch.is_none() && !destructive && !shrank && matches!(caller, Caller::Ui) && size_after > DEFER_ABOVE && !name.starts_with("import") && !matches!(name, "new" | "open" | "save" | "restore_backup") {
+                self.dirty = true;
+                self.deferred_since.get_or_insert_with(crate::clock::Instant::now);
+                // (the notice of a big model is not left for the write)
+                if self.notice.is_none() && self.sticky.is_none() && self.engine.model.entity_count() > BIG_MODEL {
+                    self.set_notice(big_model_text(self.engine.model.entity_count()));
+                }
+                return r;
+            }
             let force = if let Some(b) = batch {
                 Some(b)
             } else if matches!(name, "new" | "open") || shrank || destructive {
@@ -1285,6 +1347,8 @@ impl Live {
             Written::Done(st) => self.seen = st.or_else(|| stamp(&self.doc)),
         }
         self.hit("written");
+        // (whatever was waiting to be written is in the file now)
+        self.deferred_since = None;
         Ok(keep.then_some(bytes))
     }
 
@@ -1497,7 +1561,28 @@ impl Live {
         // posed by the timeline (`anim_show`): drawn from a posed copy, so no scene can follow it
         let posed = if laid.is_none() { std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.engine.posed_view())).ok().flatten() } else { None };
         let followable = laid.is_none() && posed.is_none() && self.engine.ctx.is_none();
+        let m = &self.engine.model;
+        let stamp_now = |seq: u64| SameStamp { seq, geo: self.engine.geo_revision(), loads: self.loads as u64, next_id: m.next_id as u32, counts: [m.vertices.len(), m.edges.len(), m.faces.len(), m.groups.len(), m.instances.len(), m.definitions.len()] };
+        let mut same = self.same_cache.lock().unwrap_or_else(|e| e.into_inner());
         let mut cache = self.scene_cache.lock().unwrap_or_else(|e| e.into_inner());
+        // Edit and Close of a group only move where the person works: the drawing is the one the page holds. Only what the
+        // scene says about that is sent (a few hundred bytes), not the model again; the page keeps its meshes
+        if let (true, Some(since), Some(st)) = (followable, since, same.as_ref()) {
+            let now = stamp_now(st.seq);
+            if st.seq == since && *st == now {
+                let seq = self.scene_seq.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+                let mut s = crate::scene::context_head(&self.engine.model);
+                s["srev"] = json!(seq);
+                s["same"] = json!(true);
+                s["base"] = json!(since);
+                self.decorate(&mut s, &laid);
+                *same = Some(stamp_now(seq));
+                if let Some(c) = cache.as_mut().filter(|c| c.seq == since) {
+                    c.seq = seq;
+                }
+                return crate::scene::Bulk::default().encode(s);
+            }
+        }
         if let (true, Some(since), Some(c)) = (followable, since, cache.as_ref()) {
             if c.seq == since {
                 let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| crate::scene::delta(c, &self.engine.model))).ok().flatten();
@@ -1507,6 +1592,7 @@ impl Live {
                     s["delta"]["base"] = json!(since);
                     self.decorate(&mut s, &laid);
                     *cache = Some(crate::scene::SceneCache { seq, model: self.engine.model.clone(), layout });
+                    *same = Some(stamp_now(seq));
                     return bulk.encode(s);
                 }
             }
@@ -1515,6 +1601,7 @@ impl Live {
         // (the number goes on counting whether or not a delta can follow, so a page never takes an old scene's number for a new one's)
         let seq = self.scene_seq.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
         s["srev"] = json!(seq);
+        *same = followable.then(|| stamp_now(seq));
         // the next one can follow this one when its chunks are known
         *cache = match (&bulk.layout, followable) {
             (Some(l), true) => Some(crate::scene::SceneCache { seq, model: self.engine.model.clone(), layout: l.clone() }),

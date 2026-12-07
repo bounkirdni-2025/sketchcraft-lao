@@ -1533,6 +1533,7 @@ export default {
   "app.cutHeight": "剖切高度（输入高度后按回车）",
   "app.matched": "已匹配。可在照片上建模；环绕即可离开，在“视图”中点击“{name}”即可返回。",
   "app.didntWork": "操作未成功",
+  "app.working": "处理中…",
   "app.undid": "已撤销 {origin} 所做的更改",
   "app.redid": "已重做 {origin} 所做的更改",
   "app.cantSave": "无法保存您的模型：{error}",

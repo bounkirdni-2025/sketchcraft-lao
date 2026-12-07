@@ -1532,6 +1532,7 @@ export default {
   "app.cutHeight": "Cut height (type a height, Enter)",
   "app.matched": "Matched. Model over the photo; orbit to leave, click \"{name}\" in Views to come back.",
   "app.didntWork": "That didn't work",
+  "app.working": "Working…",
   "app.undid": "Undid a change by {origin}",
   "app.redid": "Redid a change by {origin}",
   "app.cantSave": "Couldn't save your model: {error}",

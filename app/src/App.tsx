@@ -208,6 +208,8 @@ function SectionHeight({ api, units, tick }: { api: React.RefObject<ViewportApi 
   );
 }
 
+/** a command that takes longer than this shows the "Working…" sign */
+const BUSY_AFTER_MS = 300;
 const SWATCHES: [number, number, number][] = [
   [0.95, 0.94, 0.91], [0.93, 0.86, 0.72], [0.96, 0.8, 0.7], [0.82, 0.88, 0.8], [0.78, 0.85, 0.93], [0.87, 0.82, 0.92],
   [0.98, 0.93, 0.62], [0.78, 0.78, 0.76], [0.72, 0.16, 0.18], [0.45, 0.28, 0.18], [0.42, 0.55, 0.66], [0.42, 0.6, 0.36],
@@ -495,7 +497,7 @@ function ModelingApp() {
 
   const refresh = useCallback(async () => (setScene(await loadScene()), liveLinkRef.current?.notify()), []);
 
-  const run = useCallback(
+  const runInner = useCallback(
     async (cmd: Record<string, unknown>): Promise<Reply> => {
       const r = await exec(cmd);
       if (!r.ok) say(r.error ?? trRef.current("app.didntWork"), true);
@@ -508,6 +510,31 @@ function ModelingApp() {
     },
     [refresh, say]
   );
+
+  // a command that takes more than a moment (a big model's undo, a group opened, a tag turned off) shows a small sign that it is working (#559)
+  const [working, setWorking] = useState(0);
+  const withBusy = useCallback(
+    async <T,>(work: () => Promise<T>): Promise<T> => {
+      let shown = false;
+      const timer = window.setTimeout(() => ((shown = true), setWorking((n) => n + 1)), BUSY_AFTER_MS);
+      try {
+        return await work();
+      } finally {
+        window.clearTimeout(timer);
+        if (shown) {
+          // the model on screen is drawn after the scene arrives (the page's thread is busy then): the sign stays until that frame is out
+          // (a hidden tab draws no frames: it doesn't wait for one for long)
+          await new Promise<void>((done) => {
+            window.setTimeout(done, 4000);
+            requestAnimationFrame(() => requestAnimationFrame(() => done()));
+          });
+          setWorking((n) => Math.max(0, n - 1));
+        }
+      }
+    },
+    []
+  );
+  const run = useCallback((cmd: Record<string, unknown>): Promise<Reply> => withBusy(() => runInner(cmd)), [withBusy, runInner]);
 
   // dev builds: the UI tests drive the engine this page runs, then show its answer (the browser engine has no bridge
   // for them to call; tools/demos/lib.mjs, SKETCHCRAFT_ENGINE=wasm)
@@ -522,6 +549,10 @@ function ModelingApp() {
         return r;
       },
       __sketchcraftLoadScene: () => loadScene().then(plainScene),
+      // an action that takes this long, as the busy sign sees it (the UI tests for #559)
+      __sketchcraftBusyFor: (ms: number) => withBusy(() => new Promise<void>((done) => window.setTimeout(done, ms))),
+      // a light look at the scene (a big model's plain copy is too heavy to send to a test): ids, names and counts
+      __sketchcraftSceneInfo: () => loadScene().then((s) => ({ groups: s.groups.map((g) => ({ id: g.id, name: g.name, parent: g.parent ?? null })), instances: s.instances.map((i) => ({ id: i.id, name: i.name, parent: i.parent ?? null })), faces: s.faces.length, tris: s.triFace.length, activeGroup: s.activeGroup ?? null, editing: s.editing ?? null, tags: s.tags, maxFace: s.faces.reduce((m, f) => Math.max(m, f.id), 0) })),
     });
   }, [refresh]);
 
@@ -2454,6 +2485,12 @@ function ModelingApp() {
         {scene && <FlipbookBar scene={scene} run={run} refresh={refresh} busy={runningPlugins.length > 0} />}
         {scene?.laid_out && <LaidOutBar laid={scene.laid_out} selected={selIds(sel)} units={scene.units || "m"} onBack={backFromLaidOut} />}
         {playHud && <PlayOverlay hud={playHud} onLeave={stopPlay} />}
+        {working > 0 && (
+          <div className="working" role="status" aria-live="polite">
+            <span className="working-spin" aria-hidden="true" />
+            {tr("app.working")}
+          </div>
+        )}
         {toast && (
           <div className={`toast ${toast.bad ? "bad" : ""}`} role={toast.bad ? "alert" : "status"} title={toast.bad && !toast.undo ? tr("app.toastDismiss") : undefined} onClick={toast.bad && !toast.undo ? () => setToast(null) : undefined}>
             {toast.text}
