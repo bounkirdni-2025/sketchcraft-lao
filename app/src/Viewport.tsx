@@ -44,6 +44,7 @@ import { AXES, AXIS_COLORS, closestOnLine, infer, rayFrom, setDrawingAxes, V, ty
 import { combine, EMPTY, selIds, selMode, toggle, type Sel } from "./selection";
 import { formatLength, parseLengths } from "./units";
 import { autoTagColor, ACCENT, BACKGROUNDS, hasSky, skyDome, tintSky } from "./viewport/colors";
+import { hexNumber, loadSelectionStyle, onSelectionStyle } from "./selectionstyle";
 import { FrameWatch } from "./viewport/framewatch";
 import { FrameGovernor, LIVE_BASE_EXPOSURE, LIVE_PRESETS, effectiveQuality, exposureOf, liveFill, liveStyles, qualityOf, type LiveStats } from "./viewport/live";
 import { LiveRig, LiveSky } from "./viewport/liverig";
@@ -119,6 +120,12 @@ export default function Viewport(props: Props) {
   const styles = liveStyles(props.styles);
   const host = useRef<HTMLDivElement>(null);
   const labelLayer = useRef<HTMLDivElement>(null);
+  /** how a selection looks, the person's choice (#513); a change redraws the overlay */
+  const selLook = useRef(loadSelectionStyle());
+  useEffect(() => onSelectionStyle((v) => {
+    selLook.current = v;
+    drawOverlay();
+  }), []);
   const [hint, setHint] = useState<{ x: number; y: number; label: string; kind: string } | null>(null);
   const [box, setBox] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
 
@@ -2198,6 +2205,18 @@ export default function Viewport(props: Props) {
     return new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color, depthTest }));
   }
 
+  /** Segments (6 numbers each) as screen-wide lines drawn over everything: the selected edges. */
+  function wideLines(pos: number[], color: number, px: number): LineSegments2 {
+    const g = new LineSegmentsGeometry();
+    g.setPositions(pos);
+    const el = t.current!.renderer.domElement;
+    const m = new LineMaterial({ color, linewidth: px, depthTest: false, worldUnits: false });
+    m.resolution.set(el.clientWidth, el.clientHeight);
+    const l = new LineSegments2(g, m);
+    l.renderOrder = 21;
+    return l;
+  }
+
   /** A 2 px preview line that's easy to see (WebGL's own lines are 1 px). */
   function polyline(points: THREE.Vector3[], color = ACCENT, loop = false, dashed = false): Line2 {
     const pts = loop ? [...points, points[0]] : points;
@@ -2260,15 +2279,19 @@ export default function Viewport(props: Props) {
     T.overlay.clear();
     const sel = selNow();
     const owners = ownersOf(sel);
-    if (owners.size) T.overlay.add(overlayMesh(trianglesOf(owners), 0.24));
+    // the person's selection look (#513): a stronger tint, and edges drawn wide over the model's own line work
+    // (a 1 px line in the accent was lost under Profiles and Line weights)
+    const look = selLook.current;
+    const selColor = hexNumber(look.color);
+    if (owners.size) T.overlay.add(overlayMesh(trianglesOf(owners), look.tint, selColor));
     const sl = selectionLines(sel);
-    if (sl.length) T.overlay.add(lines(sl, ACCENT, false));
+    if (sl.length) T.overlay.add(look.width > 1 ? wideLines(sl, selColor, look.width) : lines(sl, selColor, false));
     // a box around whole groups / components
     for (const id of [...sel.groups, ...sel.instances]) {
       const pos = trianglesOf(sel.groups.includes(id) ? groupFaces(id) : new Set([id]));
       if (!pos.length) continue;
       const b = new THREE.Box3().setFromBufferAttribute(new THREE.Float32BufferAttribute(pos, 3));
-      T.overlay.add(new THREE.Box3Helper(b, new THREE.Color(ACCENT)));
+      T.overlay.add(new THREE.Box3Helper(b, new THREE.Color(selColor)));
     }
     // what a click would do, shown on what it would do it to
     const tool = live.current.tool;
