@@ -125,10 +125,13 @@ export default function Viewport(props: Props) {
   const labelLayer = useRef<HTMLDivElement>(null);
   /** how a selection looks, the person's choice (#513); a change redraws the overlay */
   const selLook = useRef(loadSelectionStyle());
-  useEffect(() => onSelectionStyle((v) => {
-    selLook.current = v;
-    drawOverlay();
-  }), []);
+  useEffect(() => {
+    const off = onSelectionStyle((v) => {
+      selLook.current = v;
+      drawOverlay();
+    });
+    return off;
+  }, []);
   const [hint, setHint] = useState<{ x: number; y: number; label: string; kind: string } | null>(null);
   const [box, setBox] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
 

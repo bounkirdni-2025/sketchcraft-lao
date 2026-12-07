@@ -47,7 +47,10 @@ export function SettingsDialog({
 }) {
   const { t, preference, setPreference } = useLocale();
   const [sel, setSel] = useState<SelectionStyle>(loadSelectionStyle);
-  useEffect(() => onSelectionStyle(setSel), []);
+  useEffect(() => {
+    const off = onSelectionStyle(setSel);
+    return off;
+  }, []);
   const row = (label: string, control: React.ReactNode, tip?: string) => (
     <label className="field" title={tip}>
       <span>{label}</span>
