@@ -74,6 +74,7 @@ const SUITES = [
   ['animation', 'tools/ui-tests/animation.mjs', 300],
   ['render-video', 'tools/ui-tests/render-video.mjs', 420],
   ['channel-box', 'tools/ui-tests/channel-box.mjs', 300],
+  ['zoom-and-tags', 'tools/ui-tests/zoom-and-tags.mjs', 300],
   ['scatter', 'tools/ui-tests/scatter.mjs', 300],
   ['blueprint-trace', 'tools/ui-tests/blueprint-trace.mjs', 300],
   ['edges-to-tubes', 'tools/ui-tests/edges-to-tubes.mjs', 300],

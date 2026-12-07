@@ -2,6 +2,8 @@
 // floor is small, so a desk-sized model fills the view the way a house does.
 export const FIT_RADIUS_FLOOR = 0.02;
 export const MAX_PERSPECTIVE_NEAR = 0.05;
+/** How close zoom may bring the eye to the point it zooms toward: 2 mm (the near plane is a tenth of it) */
+export const MIN_ZOOM_DISTANCE = 0.002;
 
 const FIT_MARGIN = 1.05;
 const MIN_PERSPECTIVE_NEAR = 0.0001;

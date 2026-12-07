@@ -24,6 +24,8 @@ export function EntityInfo({ scene, sel, run, modeling = false }: { scene: Scene
       ? groups[0]?.name ?? insts[0]?.name ?? (faces[0] ? t("entity.face").replace("{id}", () => String(String(faces[0].id))) : t("entity.edge").replace("{id}", () => String(String(edges[0].id))))
       : t("entity.nSelected").replace("{n}", () => String(String(selIds(sel).length)));
   const taggable = [...sel.groups, ...sel.instances];
+  // the tag of each picked group or component: one name, or a dash when they differ
+  const tagNames = [...groups, ...insts].map((o) => o.tag ?? "");
   // one group or component: is it a solid, and its volume (SketchUp's "Solid Group")
   const [solid, setSolid] = useState<{ id: number; volume: number | null } | null>(null);
   const one = taggable.length === 1 && selIds(sel).length === 1 ? taggable[0] : null;
@@ -68,10 +70,10 @@ export function EntityInfo({ scene, sel, run, modeling = false }: { scene: Scene
             <b>{cleanLabel(scene.components.find((c) => c.id === insts[0].component)?.name, 80)}</b>
           </>
         )}
-        {(groups[0]?.tag ?? insts[0]?.tag) && (
+        {tagNames.some(Boolean) && (
           <>
             <span>{t("entity.tag")}</span>
-            <b>{groups[0]?.tag ?? insts[0]?.tag}</b>
+            <b>{tagNames.every((x) => x === tagNames[0]) ? tagNames[0] : t("cb.mixed")}</b>
           </>
         )}
       </div>
