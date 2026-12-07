@@ -188,6 +188,7 @@ impl Command {
                 | Command::Animate { .. }
                 | Command::TimelineFrames { .. }
                 | Command::AnimInfo { .. }
+                | Command::AnimShow { .. }
                 | Command::AnimEval { .. }
                 | Command::VideoFrame { .. }
                 | Command::VideoFinish { .. }
@@ -238,6 +239,9 @@ pub struct Engine {
     pub laid_out: Option<LayOutRequest>,
     /// the view was switched on by a plugin or an agent: the person's own edit switches it off instead of being refused
     laid_out_by_other: bool,
+    /// The model is shown posed at this many seconds (`anim_show`): pictures draw `anim::posed`, the model is untouched.
+    /// Never saved, never undone; any other change to the model ends it.
+    pub anim_at: Option<f64>,
     /// bumps on every change to the model (progressive renders start over)
     revision: u64,
     /// a photoreal render in progress
@@ -373,10 +377,21 @@ impl Engine {
 
     /// What pictures of the model show: the laid-out view while the parts are laid out, otherwise the model.
     pub fn shown_model(&self) -> std::borrow::Cow<'_, Model> {
-        match self.laid_out_view() {
-            Some(v) => std::borrow::Cow::Owned(v.model),
+        match self.display_override() {
+            Some(m) => std::borrow::Cow::Owned(m),
             None => std::borrow::Cow::Borrowed(&self.model),
         }
+    }
+
+    /// A copy of the model as pictures show it when that isn't the model itself: laid out, or posed by `anim_show`.
+    pub fn display_override(&self) -> Option<Model> {
+        self.laid_out_view().map(|v| v.model).or_else(|| self.posed_view())
+    }
+
+    /// The model posed at the time `anim_show` was given, while it is on and there are keys.
+    pub fn posed_view(&self) -> Option<Model> {
+        let t = self.anim_at?;
+        self.model.anim.has_keys().then(|| crate::anim::posed(&self.model, t))
     }
 
     /// The laid-out view of the model as it is now, when the parts are laid out (see `lay_out_parts`).
@@ -994,6 +1009,13 @@ impl Engine {
                 return json!({"ok": false, "error": LAID_OUT_REFUSAL, "laid_out": true});
             }
         }
+        // a change to the model ends the posed view, so it lands on the model as it is (keys and the range keep it)
+        if self.anim_at.is_some()
+            && (cmd.mutates() || is_env)
+            && !matches!(cmd, Command::AnimKey { .. } | Command::AnimClear { .. } | Command::AnimRange { .. })
+        {
+            self.anim_at = None;
+        }
         let was_read_only = self.read_only.clone();
         let is_new = matches!(cmd, Command::New { .. });
         // opening a file replaces the model and the history with it: Undo must never
@@ -1040,6 +1062,7 @@ impl Engine {
                 // a new or opened model ends the laid-out view (a reload by `Live` puts it back)
                 if is_new || is_open {
                     self.laid_out = None;
+                    self.anim_at = None;
                 }
                 // dimensions on sheets follow what the command did, in the same undo step (see `anchors`)
                 if mutates && !is_new && !is_open {
@@ -1365,7 +1388,7 @@ impl Engine {
             c @ (
                 Command::Animate { .. } | Command::Blueprint { .. } | Command::Levels { .. } |
                 Command::Timeline { .. } | Command::TimelineFrames { .. } | Command::AnimKey { .. } | Command::AnimClear { .. } |
-                Command::AnimRange { .. } | Command::AnimInfo { .. } | Command::AnimEval { .. } | Command::VideoFrame { .. } |
+                Command::AnimRange { .. } | Command::AnimShow { .. } | Command::AnimInfo { .. } | Command::AnimEval { .. } | Command::VideoFrame { .. } |
                 Command::VideoFinish { .. } | Command::GifFrames { .. } | Command::FlipbookExport { .. }
             ) => self.run_media(c),
             c @ (

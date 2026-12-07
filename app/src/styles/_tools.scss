@@ -411,3 +411,154 @@
   gap: 6px;
   margin-bottom: 12px;
 }
+
+// The dope sheet under the Previz timeline (#412)
+.dopesheet {
+  @include flex-col;
+  gap: 4px;
+  border-top: 1px solid var(--line);
+  padding-top: 6px;
+  max-height: 38vh;
+  overflow: auto;
+
+  .ds-head,
+  .ds-inspect,
+  .ds-values {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .ds-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    margin-right: 6px;
+  }
+
+  input.num {
+    width: 64px;
+  }
+
+  .ds-body {
+    display: grid;
+    grid-template-columns: 150px 1fr;
+    gap: 6px;
+  }
+
+  .ds-labels {
+    @include flex-col;
+    font-size: $font-s;
+
+    .ds-corner {
+      height: 18px;
+    }
+
+    .ds-name,
+    .ds-chan {
+      height: 22px;
+      line-height: 22px;
+      display: block;
+      width: 100%;
+      text-align: left;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      background: transparent;
+      border: 0;
+      padding: 0 2px;
+    }
+
+    .ds-name.sel {
+      font-weight: 600;
+    }
+
+    .ds-chan {
+      padding-left: 18px;
+      color: var(--muted);
+    }
+  }
+
+  .ds-lane {
+    position: relative;
+    margin-right: 8px;
+    @include flex-col;
+    min-width: 0;
+  }
+
+  .ds-ruler {
+    position: relative;
+    height: 18px;
+    border-bottom: 1px solid var(--line);
+    cursor: ew-resize;
+    touch-action: none;
+
+    span {
+      position: absolute;
+      bottom: 1px;
+      transform: translateX(-50%);
+      font-size: 9.5px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      pointer-events: none;
+    }
+  }
+
+  .ds-range {
+    position: absolute;
+    top: 18px;
+    bottom: 0;
+    background: rgba(80, 140, 255, 0.06);
+    pointer-events: none;
+  }
+
+  .ds-row {
+    position: relative;
+    height: 22px;
+    border-bottom: 1px solid var(--line);
+    touch-action: none;
+
+    &.chan {
+      background: var(--bg-sunk, rgba(0, 0, 0, 0.03));
+    }
+  }
+
+  .ds-empty {
+    padding: 8px 4px;
+  }
+
+  .ds-key {
+    position: absolute;
+    top: 5px;
+    width: 11px;
+    height: 11px;
+    margin-left: -5px;
+    padding: 0;
+    transform: rotate(45deg);
+    border: 1px solid var(--muted);
+    background: var(--panel);
+    border-radius: 1px;
+    cursor: ew-resize;
+    touch-action: none;
+
+    &.stepped {
+      border-radius: 0;
+      transform: none;
+    }
+
+    &.on {
+      background: var(--accent, #3b82f6);
+      border-color: var(--accent, #3b82f6);
+    }
+  }
+
+  .ds-head-line {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 0;
+    border-left: 2px solid #e2483d;
+    pointer-events: none;
+  }
+}

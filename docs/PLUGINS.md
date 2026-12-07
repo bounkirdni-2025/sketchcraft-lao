@@ -20,7 +20,7 @@ the next time you open the Plugins menu, and in Shift+S.
 Only two plugins ship inside the app: **Cut list** and **Map region**. Every other plugin is a
 download: **File › Plugins ▸ Get more plugins…** (also in Manage plugins… and Shift+S) opens the
 library at <https://trysketchcraft.com/plugins/>, and **Manage plugins… › Install from file…** installs
-the `.zip` you downloaded. Trace a GIF, Shelf unit, Stud wall and Copy along a path are downloads; their source stays in
+the `.zip` you downloaded. Trace a GIF, Shelf unit, Stud wall, Copy along a path and Animation timeline are downloads; their source stays in
 `core/plugins/`, and the website zips it from there (everything in the folder at the top of the zip).
 
 ```json
@@ -256,6 +256,15 @@ commands are handy for plugins:
   lies) and the `min` and `max` corners of its box there. Nothing in the model
   moves. `gap` is optional (4% of the longest part, 5 to 100 mm).
 - `{"cmd": "info"}`: counts, groups and materials.
+
+## Panels a plugin turns on: the flipbook bar and the dope sheet
+
+A plugin can't add a panel of its own that stays on screen, but the app can have one that is there for what a plugin
+makes. The **flipbook bar** shows when a model has flipbook frames (Trace a GIF makes them). The **dope sheet** inside
+the Previz timeline (File > Timeline…) shows when the *Animation timeline* plugin is installed and on, or when the model
+already holds object keyframes, so a model somebody sends you still plays without the plugin. The keys live in the model
+(`anim`), set with `anim_key` / `anim_clear` / `anim_range` and read with `anim_info` / `anim_eval`; `anim_show` makes
+the view (and pictures) show the model posed at a time without changing it. All six are allowed for plugins.
 
 ## What plugins can't do
 

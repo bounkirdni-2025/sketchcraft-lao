@@ -1494,7 +1494,9 @@ impl Live {
     pub fn scene_binary_since(&self, since: Option<u64>) -> Vec<u8> {
         // a model that is damaged in some way nobody thought of must not take the bridge or the app down on every poll
         let laid = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.engine.laid_out_view())).ok().flatten();
-        let followable = laid.is_none() && self.engine.ctx.is_none();
+        // posed by the timeline (`anim_show`): drawn from a posed copy, so no scene can follow it
+        let posed = if laid.is_none() { std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.engine.posed_view())).ok().flatten() } else { None };
+        let followable = laid.is_none() && posed.is_none() && self.engine.ctx.is_none();
         let mut cache = self.scene_cache.lock().unwrap_or_else(|e| e.into_inner());
         if let (true, Some(since), Some(c)) = (followable, since, cache.as_ref()) {
             if c.seq == since {
@@ -1509,7 +1511,7 @@ impl Live {
                 }
             }
         }
-        let (mut s, bulk) = self.scene_parts_of(&laid, true);
+        let (mut s, bulk) = self.scene_parts_of(&laid, &posed, true);
         // (the number goes on counting whether or not a delta can follow, so a page never takes an old scene's number for a new one's)
         let seq = self.scene_seq.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
         s["srev"] = json!(seq);
@@ -1525,15 +1527,17 @@ impl Live {
     fn scene_parts(&self) -> (Value, crate::scene::Bulk) {
         // laid out, the view draws the laid-out copy of the model as it is now, and says which parts it shows
         let laid = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.engine.laid_out_view())).ok().flatten();
-        self.scene_parts_of(&laid, false)
+        let posed = if laid.is_none() { std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.engine.posed_view())).ok().flatten() } else { None };
+        self.scene_parts_of(&laid, &posed, false)
     }
 
     /// `binary`: the scene the viewport reads as bytes, which may send repeated components as instances (#33); the JSON
     /// scene never does.
-    fn scene_parts_of(&self, laid: &Option<crate::parts_layout::LaidOutView>, binary: bool) -> (Value, crate::scene::Bulk) {
+    fn scene_parts_of(&self, laid: &Option<crate::parts_layout::LaidOutView>, posed: &Option<crate::model::Model>, binary: bool) -> (Value, crate::scene::Bulk) {
         let build = if binary { crate::scene::build_parts_binary } else { crate::scene::build_parts };
         let built = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match laid {
             Some(v) => build(&v.model, None),
+            None if posed.is_some() => build(posed.as_ref().unwrap(), None),
             None => build(&self.engine.model, self.engine.ctx),
         }));
         let (mut s, bulk) = built.unwrap_or_else(|_| (json!({"faces": [], "edges": [], "error": "SketchCraft couldn't draw this model (it holds something inconsistent). Restore from a backup (File > Restore from backup...) or open another file."}), Default::default()));
@@ -1545,6 +1549,8 @@ impl Live {
     fn decorate(&self, s: &mut Value, laid: &Option<crate::parts_layout::LaidOutView>) {
         s["doc"] = json!(self.doc);
         s["laid_out"] = laid.as_ref().map_or(Value::Null, crate::parts_layout::summary);
+        // the timeline is showing the model posed at this time (and not editing it)
+        s["anim_at"] = json!(self.engine.anim_at.filter(|_| self.engine.model.anim.has_keys()));
         s["read_only"] = json!(self.engine.read_only.as_ref().map(|r| r.reasons.clone()));
         // who made the step Undo (and Redo) would take back, so the buttons can say
         s["undo_origin"] = json!(self.engine.undo_origin());

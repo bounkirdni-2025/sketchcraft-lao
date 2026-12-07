@@ -1589,6 +1589,15 @@ pub enum Command {
         #[serde(default, deserialize_with = "opt_opt")]
         end: Option<Option<f64>>,
     },
+    /// Show the model posed at `time` seconds (or `frame`) in the view, and in pictures and renders, without changing
+    /// the model (nothing is saved or put on the undo list); no time puts it back. Any other change to the model
+    /// ends it, so edits always land on the model as it is.
+    AnimShow {
+        #[serde(default)]
+        time: Option<f64>,
+        #[serde(default)]
+        frame: Option<f64>,
+    },
     /// Read-only: the animation: fps, range, and each animated object's keys by channel.
     AnimInfo {
         #[serde(default)]

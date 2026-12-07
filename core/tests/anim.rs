@@ -221,3 +221,66 @@ fn plugins_and_agents_may_use_the_animation_commands() {
         assert_eq!(r["ok"], true, "{c} -> {r}");
     }
 }
+
+#[test]
+fn showing_a_pose_changes_what_is_drawn_and_never_the_model() {
+    let mut e = Engine::new();
+    let g = cube(&mut e, "Box", [0.0, 0.0, 0.0]);
+    run(&mut e, json!({"cmd":"anim_key","ids":[g],"time":0,"position":[0, 0, 0],"interp":"linear"}));
+    run(&mut e, json!({"cmd":"anim_key","ids":[g],"time":2,"position":[10, 0, 0],"interp":"linear"}));
+    let before = serde_json::to_value(&e.model.vertices).unwrap();
+    let depth = e.undo_depth();
+    let r = run(&mut e, json!({"cmd":"anim_show","time":1}));
+    assert_eq!(r["anim_at"], 1.0);
+    assert_eq!(e.undo_depth(), depth, "showing a pose is not a step");
+    let shown = e.shown_model();
+    let (lo, _) = shown.bounds().unwrap();
+    assert!(near(lo.x, 5.0), "{lo:?}");
+    drop(shown);
+    assert_eq!(serde_json::to_value(&e.model.vertices).unwrap(), before, "the model is where it was");
+    // the posed time is where a key goes when none is given, and eval's too
+    assert!(near(run(&mut e, json!({"cmd":"anim_eval"}))["time"].as_f64().unwrap(), 1.0));
+    run(&mut e, json!({"cmd":"anim_key","ids":[g],"values":{"py":3}}));
+    assert_eq!(e.model.anim.tracks[&g].channels[&sketchcraft::anim::Channel::Py].iter().find(|k| k.v == 3.0).unwrap().t, 1.0);
+    assert_eq!(e.anim_at, Some(1.0), "keys keep the view");
+    // any other change ends it, so the edit lands on the model as it is
+    run(&mut e, json!({"cmd":"rect","from":[20,0,0],"to":[21,1,0]}));
+    assert_eq!(e.anim_at, None);
+    // and no time puts it back
+    run(&mut e, json!({"cmd":"anim_show","time":2}));
+    run(&mut e, json!({"cmd":"anim_show"}));
+    assert_eq!(e.anim_at, None);
+}
+
+#[test]
+fn the_scene_draws_the_pose_and_lists_the_keys() {
+    let mut live = sketchcraft::live::Live::memory(Engine::new());
+    let mut go = |v: Value| {
+        let r = live.engine.exec_json(&v.to_string());
+        assert_eq!(r["ok"], true, "{v} -> {r}");
+        r
+    };
+    let b = go(json!({"cmd":"begin_group","name":"Box"}));
+    let f = go(json!({"cmd":"rect","from":[0,0,0],"to":[2,2,0]}));
+    go(json!({"cmd":"pushpull","face":f["face"],"distance":2}));
+    go(json!({"cmd":"end_group"}));
+    let g = b["group"].as_u64().unwrap();
+    assert!(live.scene()["anim"].is_null(), "no keys: nothing in the scene");
+    let mut go = |v: Value| {
+        let r = live.engine.exec_json(&v.to_string());
+        assert_eq!(r["ok"], true, "{v} -> {r}");
+    };
+    go(json!({"cmd":"anim_key","ids":[g],"time":0,"position":[0, 0, 0],"interp":"linear"}));
+    go(json!({"cmd":"anim_key","ids":[g],"time":2,"position":[10, 0, 0],"interp":"linear"}));
+    let s = live.scene();
+    assert!(s["anim"]["tracks"][g.to_string()]["channels"]["px"].is_array(), "{}", s["anim"]);
+    assert!(s["anim_at"].is_null());
+    let max_x = |s: &Value| s["positions"].as_array().unwrap().chunks(3).map(|p| p[0].as_f64().unwrap()).fold(f64::MIN, f64::max);
+    let rest = max_x(&s);
+    live.engine.exec_json(&json!({"cmd":"anim_show","time":2}).to_string());
+    let s = live.scene();
+    assert_eq!(s["anim_at"], 2.0);
+    assert!(near(max_x(&s) - rest, 10.0), "{} vs {rest}", max_x(&s));
+    live.engine.exec_json(&json!({"cmd":"anim_show"}).to_string());
+    assert!(near(max_x(&live.scene()), rest));
+}

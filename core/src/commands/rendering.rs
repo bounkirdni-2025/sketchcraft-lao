@@ -19,7 +19,7 @@ impl Engine {
                 let Some(path) = crate::blender::find(blender.as_deref()) else {
                     bail!("{}", crate::blender::not_found_message(blender.as_deref()));
                 };
-                let laid = self.laid_out_view().map(|v| v.model);
+                let laid = self.display_override();
                 let model: &Model = laid.as_ref().unwrap_or(&self.model);
                 if date.is_some() || time.is_some() {
                     let s = sun_at(model, date.as_deref(), time.as_deref(), utc_offset)?;
@@ -95,7 +95,7 @@ impl Engine {
         Ok(match cmd {
             Command::Photoreal { out, samples, bounces, mut sun_azimuth, mut sun_altitude, sun_strength, denoise, exposure, sky_strength, background, ground, ground_color, warmth, date, time, utc_offset, progressive, opts } => {
                 // laid out, the photoreal picture shows what the view shows (an owned copy: `self.pt` changes below)
-                let laid = self.laid_out_view().map(|v| v.model);
+                let laid = self.display_override();
                 let model: &Model = laid.as_ref().unwrap_or(&self.model);
                 let mut sun_note = None;
                 if date.is_some() || time.is_some() {
@@ -142,7 +142,7 @@ impl Engine {
                 let img = if progressive {
                     // same picture as last time? keep adding to it
                     // switching to or from the laid-out parts changes the picture, though not the model
-                    let key = format!("{}{}|{:?}|{:?}|{}|{}|{}|{}|{}", self.revision, self.laid_out.as_ref().map(|r| format!("L{:?}{:?}", r.ids, r.gap)).unwrap_or_default(), po.camera.eye, po.camera.target, po.camera.fov, po.width, po.height, po.sun, po.bounces) + &format!("|{}|{}|{}|{:?}|{}|{:?}|{}", po.sun_strength, po.exposure, po.sky_strength, po.background, po.ground, po.ground_color, po.warmth);
+                    let key = format!("{}{}|{:?}|{:?}|{}|{}|{}|{}|{}", self.revision, self.laid_out.as_ref().map(|r| format!("L{:?}{:?}", r.ids, r.gap)).unwrap_or_default() + &format!("A{:?}", self.anim_at), po.camera.eye, po.camera.target, po.camera.fov, po.width, po.height, po.sun, po.bounces) + &format!("|{}|{}|{}|{:?}|{}|{:?}|{}", po.sun_strength, po.exposure, po.sky_strength, po.background, po.ground, po.ground_color, po.warmth);
                     let (p, img) = crate::pt::progressive(self.pt.take(), key, model, &po);
                     spp = p.spp;
                     self.pt = Some(p);

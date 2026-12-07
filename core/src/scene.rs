@@ -826,6 +826,7 @@ fn rest_of_scene(root: &Model, ctx: Option<u32>, m: &Model, t: glam::DMat4, text
             .collect::<Vec<_>>(),
         "views": root.views,
         "timeline": root.timeline,
+        "anim": (!root.anim.is_empty()).then_some(&root.anim),
         "classes": root.classes,
         "location": root.location,
         "environment": root.environment,

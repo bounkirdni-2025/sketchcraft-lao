@@ -44,7 +44,8 @@ impl Engine {
             Command::AnimKey { ids, time, frame, channels, position, rotation, scale, visible, values, interp, ease } => {
                 use crate::anim::{Channel, Ease, Interp, Key};
                 let fps = self.model.anim.fps;
-                let t = anim_time(time, frame, fps)?.unwrap_or(0.0);
+                // no time given: where the timeline is showing the model (Set Key from a plugin or an agent), else the start
+                let t = anim_time(time, frame, fps)?.or(self.anim_at).unwrap_or(0.0);
                 if ids.is_empty() {
                     bail!("anim_key needs ids: the groups or components to key");
                 }
@@ -161,6 +162,11 @@ impl Engine {
                 let (s, e) = a.range();
                 json!({"fps": a.fps, "start": s, "end": e})
             }
+            Command::AnimShow { time, frame } => {
+                let t = anim_time(time, frame, self.model.anim.fps)?;
+                self.anim_at = t;
+                json!({"anim_at": t})
+            }
             Command::AnimInfo { ids } => {
                 let model = &self.model;
                 let a = &model.anim;
@@ -181,7 +187,7 @@ impl Engine {
                 json!({"fps": a.fps, "start": s, "end": e, "has_keys": a.has_keys(), "tracks": tracks})
             }
             Command::AnimEval { time, frame, ids } => {
-                let t = anim_time(time, frame, self.model.anim.fps)?.unwrap_or(0.0);
+                let t = anim_time(time, frame, self.model.anim.fps)?.or(self.anim_at).unwrap_or(0.0);
                 json!({"time": t, "poses": crate::anim::eval(&self.model, t, ids.as_deref())})
             }
             Command::VideoFrame { session, index, data } => {
