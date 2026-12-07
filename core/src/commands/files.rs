@@ -176,7 +176,8 @@ impl Engine {
                         .map(|s| crate::library::nice_name(&s.to_string_lossy()))
                         .unwrap_or_else(|| "SketchUp model".into())
                 });
-                let r = crate::skp::import(m, &bytes, v3(at), &label)?;
+                // the person's own pick may be a big model (#549); an agent's or a plugin's keeps the tighter limits
+                let r = if self.untrusted { crate::skp::import(m, &bytes, v3(at), &label)? } else { crate::skp::import_person_file(m, &bytes, v3(at), &label)? };
                 json!({"group": r.group, "version": r.version, "faces": r.faces, "components": r.components, "placed": r.placed, "dimensions": r.dimensions, "labels": r.labels, "skipped_annotations": r.skipped_annotations, "dimensions_attached": r.dimensions_attached, "dimensions_unattached": r.dimensions_unattached, "screen_texts": r.screen_texts, "skipped_labels": crate::policy::untrusted_text(&r.skipped_labels), "report": skp_report(&r), "openings_cut": r.openings_cut, "camera": r.camera.map(|(eye, target, fov)| json!({"eye": eye, "target": target, "fov": fov}))})
             }
             Command::ImportSketchcraft { path, data, at, name } => {

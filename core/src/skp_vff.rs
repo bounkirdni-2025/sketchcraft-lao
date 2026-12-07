@@ -111,6 +111,17 @@ const MAX_DEPTH: usize = 64;
 const MAX_ENTRIES: usize = 20_000;
 /// The most one entry may inflate to, and the most all the ones that are read may inflate to together.
 const MAX_MODEL_DAT: u64 = 256 << 20;
+/// The same two limits for a file the person picked themselves (#549): a 170 MB SketchUp file can hold a model.dat
+/// over 256 MB. The file on disk is at most 768 MB (`MAX_OPEN_BYTES`).
+/// In the browser (/try) the engine has 4 GB in all, so less.
+#[cfg(not(target_arch = "wasm32"))]
+const MAX_MODEL_DAT_PERSON: u64 = 1536 << 20;
+#[cfg(not(target_arch = "wasm32"))]
+const MAX_INFLATED_PERSON: u64 = 2048 << 20;
+#[cfg(target_arch = "wasm32")]
+const MAX_MODEL_DAT_PERSON: u64 = 768 << 20;
+#[cfg(target_arch = "wasm32")]
+const MAX_INFLATED_PERSON: u64 = 896 << 20;
 const MAX_PICTURE: u64 = 64 << 20;
 const MAX_XML: u64 = 64 << 10;
 const MAX_INFLATED: u64 = 384 << 20;
@@ -164,15 +175,17 @@ pub fn parse(d: &[u8], version: String) -> Result<SkpFile> {
         bail!("the SketchUp archive has entries that share the same bytes, so it was not read");
     }
     let inflated = std::cell::Cell::new(0u64);
+    let person = crate::skp::person_file();
+    let (max_model, max_inflated) = if person { (MAX_MODEL_DAT_PERSON, MAX_INFLATED_PERSON) } else { (MAX_MODEL_DAT, MAX_INFLATED) };
     // what can't be read says why (#296: "missing, over 64 MB or can't be read" left the person guessing)
     let mut read = |name: &str, limit: u64| -> Result<Vec<u8>, String> {
         let f = zip.by_name(name).map_err(|_| "it isn't in the file".to_string())?;
-        let too_big = |n: u64| format!("it is {} MB and pictures are read up to {} MB", (n >> 20).max(1), limit >> 20);
+        let too_big = |n: u64| format!("it is {} MB once unpacked and SketchCraft reads up to {} MB of it", (n >> 20).max(1), limit >> 20);
         if f.size() > limit {
             return Err(too_big(f.size()));
         }
-        if inflated.get().saturating_add(f.size()) > MAX_INFLATED {
-            return Err(format!("the file's pictures add up to more than the {} MB that are read", MAX_INFLATED >> 20));
+        if inflated.get().saturating_add(f.size()) > max_inflated {
+            return Err(format!("the model and its pictures add up to more than the {} MB that are read", max_inflated >> 20));
         }
         // stop at the limit whatever the directory claims
         let mut v = Vec::new();
@@ -183,7 +196,10 @@ pub fn parse(d: &[u8], version: String) -> Result<SkpFile> {
         inflated.set(inflated.get() + v.len() as u64);
         Ok(v)
     };
-    let model = read("model.dat", MAX_MODEL_DAT).ok().context("the archive has no model.dat, or it is more than 256 MB")?;
+    let model = read("model.dat", max_model).map_err(|why| {
+        let more = if person { "" } else { " (an agent, a plugin or the library can read less than you can by opening it yourself)" };
+        anyhow::anyhow!("the model inside this SketchUp file (model.dat) couldn't be read: {why}{more}")
+    })?;
     if model.len() < 6 {
         bail!("empty model.dat");
     }
