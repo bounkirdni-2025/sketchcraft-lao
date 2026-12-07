@@ -853,7 +853,10 @@ export default function Viewport(props: Props) {
       }
       // words from a file or an agent: hidden and direction-turning characters out, one line, kept to a readable length
       // (the rest is in the tip); the label's width is capped too (_labels.scss), so a long note can't cover the view
-      const words = cleanLabel(spec.text, MAX_LABEL_CHARS);
+      // a length being typed shows on the first live label, where the eye is, not only in the Value box (#512)
+      const draft = spec.key === "live0" ? live.current.typedDraft?.trim() : "";
+      el.classList.toggle("typed", !!draft);
+      const words = cleanLabel(draft || spec.text, MAX_LABEL_CHARS);
       const span = el.firstChild as HTMLSpanElement;
       span.textContent = words.length < MAX_LABEL_CHARS ? words : `${words.slice(0, MAX_LABEL_CHARS - 1)}…`;
       el.classList.toggle("picked", spec.dim === true && spec.id === pickedDimension());
@@ -877,6 +880,11 @@ export default function Viewport(props: Props) {
       el.style.transform = `translate(${ox + (q.x * 0.5 + 0.5) * w}px, ${oy + (-q.y * 0.5 + 0.5) * h}px) translate(-50%, -50%)`;
     }
   }
+
+  // the typed draft changes without the pointer moving: redraw the live labels with it
+  useEffect(() => {
+    if (st.current.liveLabels.length) syncLabels();
+  }, [props.typedDraft]);
 
   function setLive(specs: { p: THREE.Vector3; text: string }[]) {
     st.current.liveLabels = specs.map((x, i) => ({ key: `live${i}`, p: x.p, text: x.text, live: true }));

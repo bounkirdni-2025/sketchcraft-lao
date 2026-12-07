@@ -56,6 +56,9 @@
   /* the Value box sits in the corner like a status bar */
 
   .measure {
+    /* above the model: the viewport comes last (order: 10), so without this it paints over the box
+       and what you type can't be seen (#512) */
+    z-index: 6;
     right: 0;
     bottom: 0;
     border-radius: calc(var(--radius) * 0.8) 0 0 0;
