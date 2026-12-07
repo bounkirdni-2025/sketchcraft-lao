@@ -189,7 +189,7 @@ export function useFileActions({ run, say, refresh, api, scene, figure, currentF
       let bin = "";
       for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
       const fbx = lower.endsWith(".fbx");
-      r = await run({ cmd: fbx ? "import_fbx" : "import_skp", data: btoa(bin), name: file.name.replace(/\.(skp|fbx)$/i, "") });
+      r = await run({ cmd: fbx ? "import_fbx" : "import_skp", data: btoa(bin), name: file.name.replace(/\.(skp|fbx)$/i, ""), ...(opened && !fbx ? { top_level: true } : {}) });
     } else if (lower.endsWith(".dxf")) {
       r = await run({ cmd: "import_dxf", text: await file.text(), name: file.name.replace(/\.dxf$/i, "") });
     } else if (lower.endsWith(".dwg")) {
@@ -229,7 +229,7 @@ export function useFileActions({ run, say, refresh, api, scene, figure, currentF
       return r.ok;
     }
     const r = lower.endsWith(".skp")
-      ? await run({ cmd: "import_skp", path })
+      ? await run({ cmd: "import_skp", path, ...(opened ? { top_level: true } : {}) })
       : lower.endsWith(".fbx")
         ? await run({ cmd: "import_fbx", path })
         : lower.endsWith(".dxf")

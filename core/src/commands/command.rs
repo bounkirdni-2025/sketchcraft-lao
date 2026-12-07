@@ -963,6 +963,10 @@ pub enum Command {
         at: [f64; 3],
         #[serde(default)]
         name: Option<String>,
+        /// the person opened the file as the model (File > Open): its top level lands at the top level, not inside a
+        /// group named after the file (#564). Importing into an open model keeps the group.
+        #[serde(default)]
+        top_level: bool,
     },
     /// Solid tools on closed groups / components: union, subtract,
     /// intersect, trim, split, outer_shell. Subtract and trim: the first
