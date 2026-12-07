@@ -149,7 +149,7 @@ impl Engine {
                 let r = crate::import::import_obj(m, &text, p.and_then(|p| p.parent()), &label, up.eq_ignore_ascii_case("y"), scale, v3(at))?;
                 json!({"instance": r.instance, "component": r.component, "groups": r.groups, "faces": r.faces, "skipped": r.skipped})
             }
-            Command::ImportSkp { path, data, at, name } => {
+            Command::ImportSkp { path, data, at, name, top_level } => {
                 // its components would land in the open component's own table, under ids that can match the model's: close it first
                 if self.ctx.is_some() {
                     bail!("close the component you're editing first: a SketchUp file's components can't be imported inside one");
@@ -178,7 +178,14 @@ impl Engine {
                 });
                 // the person's own pick may be a big model (#549); an agent's or a plugin's keeps the tighter limits
                 let r = if self.untrusted { crate::skp::import(m, &bytes, v3(at), &label)? } else { crate::skp::import_person_file(m, &bytes, v3(at), &label)? };
-                json!({"group": r.group, "version": r.version, "faces": r.faces, "components": r.components, "placed": r.placed, "dimensions": r.dimensions, "labels": r.labels, "skipped_annotations": r.skipped_annotations, "dimensions_attached": r.dimensions_attached, "dimensions_unattached": r.dimensions_unattached, "screen_texts": r.screen_texts, "skipped_labels": crate::policy::untrusted_text(&r.skipped_labels), "report": skp_report(&r), "openings_cut": r.openings_cut, "camera": r.camera.map(|(eye, target, fov)| json!({"eye": eye, "target": target, "fov": fov}))})
+                // opened as the model: the wrapper goes, what was in it lands where SketchUp had it
+                let group = if top_level {
+                    m.ungroup(r.group)?;
+                    None
+                } else {
+                    Some(r.group)
+                };
+                json!({"group": group, "version": r.version, "faces": r.faces, "components": r.components, "placed": r.placed, "dimensions": r.dimensions, "labels": r.labels, "skipped_annotations": r.skipped_annotations, "dimensions_attached": r.dimensions_attached, "dimensions_unattached": r.dimensions_unattached, "screen_texts": r.screen_texts, "skipped_labels": crate::policy::untrusted_text(&r.skipped_labels), "report": skp_report(&r), "openings_cut": r.openings_cut, "camera": r.camera.map(|(eye, target, fov)| json!({"eye": eye, "target": target, "fov": fov}))})
             }
             Command::ImportSketchcraft { path, data, at, name } => {
                 // its components would land in the open component's own table, under ids that can match the model's: close it first
