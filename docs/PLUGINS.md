@@ -20,7 +20,7 @@ the next time you open the Plugins menu, and in Shift+S.
 Only two plugins ship inside the app: **Cut list** and **Map region**. Every other plugin is a
 download: **File › Plugins ▸ Get more plugins…** (also in Manage plugins… and Shift+S) opens the
 library at <https://trysketchcraft.com/plugins/>, and **Manage plugins… › Install from file…** installs
-the `.zip` you downloaded. Trace a GIF, Shelf unit, Stud wall, Copy along a path, Animation timeline, Scatter and Play mode are downloads; their source stays in
+the `.zip` you downloaded. Trace a GIF, Shelf unit, Stud wall, Copy along a path, Animation timeline, Scatter, Play mode and Blueprint trace are downloads; their source stays in
 `core/plugins/`, and the website zips it from there (everything in the folder at the top of the zip).
 
 ```json
@@ -198,6 +198,15 @@ desktop app (the browser version has no network for plugins).
 gave you, as base64) into `{ width, height, frames: [{ data: <PNG data: URL>, delay_ms }] }`:
 at most 120 frames, a 4096 × 4096 canvas and 160 million pixels in all, pictures scaled to
 800 px. The [Trace a GIF](../core/plugins/giftracer/main.js) plugin uses it.
+
+`ctx.run({ cmd: "trace_plan", data: <base64> })` does the same for a floor-plan picture (a PNG or JPEG, base64, at
+most 36 million pixels): it decodes it, shrinks it to 2400 px on its longer side if it is bigger, straightens a tilted
+scan and answers `{ width, height, deskew_deg, image: <PNG data: URL> }`, the picture every later answer is measured in.
+Send that `image` back with `scale` (pixels per metre of it, 4 to 2000; the person's two clicks and a typed length give
+it) and `deskew: false` to trace it: `{ walls: [{ x0, y0, x1, y1, thickness }], doors, passages, windows: [{ x, y, width,
+horizontal, swing }], stairs: [{ x, y, width, depth, direction, treads }], hollow, thickness }`, in pixels, y down. It is
+plain image analysis, no machine learning: straight (horizontal and vertical) walls on one floor. The
+[Blueprint trace](../core/plugins/blueprint-trace/main.js) plugin builds rooms from it with `floorplan_build`.
 
 ## Tools: `sketchcraft.tool`
 

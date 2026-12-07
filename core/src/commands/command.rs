@@ -1653,6 +1653,18 @@ pub enum Command {
     /// Reply: `{width, height, frames: [{data: PNG data: URL, delay_ms}]}`. Limits: 120 frames, 4096 x 4096 canvas, 160 million
     /// pixels in all, pictures scaled to 800 px, 32 MB of pictures.
     GifFrames { data: String },
+    /// Read-only: trace a floor-plan picture (Blueprint trace). `data`: the PNG or JPEG file's bytes, base64 (or a data: URL).
+    /// Without `scale` the picture is only readied: `{width, height, deskew_deg, image}` (a levelled PNG data: URL, shrunk to
+    /// 2400 px at most), the frame all later answers are measured in. With `scale` (pixels per metre of that picture) it is
+    /// traced: `{walls, doors, passages, windows, stairs, ...}` in pixels, y down. `deskew: false` skips the levelling (for the
+    /// picture the first call returned). At most 36 million pixels.
+    TracePlan {
+        data: String,
+        #[serde(default)]
+        scale: Option<f64>,
+        #[serde(default = "yes")]
+        deskew: bool,
+    },
     /// Render a flipbook to `path` (.gif or .mp4, the latter needs ffmpeg): each of `frames` is the tags to show
     /// (`show`) with `delay_ms`; `hide` lists every flipbook tag (turned off first); `fps` overrides the delays.
     /// Render options apply (camera, width, height...). The person's alone, like `animate`.
