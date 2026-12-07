@@ -233,6 +233,29 @@ pub fn parse(d: &[u8], version: String) -> Result<SkpFile> {
         }
     }
 
+    // the model's own view (0x1fa/0x34bc) and the scenes (0x207/0x6d60/0x6d61, one 0x7148 each)
+    file.camera = top.at(&[0x1fa, 0x34bc]).and_then(|c| camera_of(&c));
+    if let Some(list) = top.at(&[0x207, 0x6d60, 0x6d61]) {
+        for p in list.all(0x7148).into_iter().take(1_000) {
+            let name = p.get(0x7153).map(|n| n.text()).unwrap_or_default();
+            let camera = p.at(&[0x714a, 0x34bc]).and_then(|c| camera_of(&c));
+            // the tags it hides: a list of (length byte, id) pairs
+            let hidden_tags = p.get(0x7150).map(|l| {
+                let (d, mut at, mut out) = (l.d, 0usize, Vec::new());
+                while at < d.len() {
+                    let n = d[at] as usize;
+                    if n == 0 || n > 4 || at + 1 + n > d.len() {
+                        break;
+                    }
+                    out.push(d[at + 1..at + 1 + n].iter().rev().fold(0u32, |a, b| (a << 8) | *b as u32));
+                    at += 1 + n;
+                }
+                out
+            });
+            file.scenes.push(crate::skp::SkpScene { name, camera, hidden_tags });
+        }
+    }
+
     // definitions and the model's entities
     let defs = top.at(&[0x1f9, 0x1770, 0x1771]).map(|n| n.all(0x157c)).unwrap_or_default();
     let mut keys = Keys::default();
@@ -308,6 +331,21 @@ pub fn parse(d: &[u8], version: String) -> Result<SkpFile> {
     }
     file.textures = textures;
     Ok(file)
+}
+
+/// A camera record (0x34bc): the eye, the target and the up direction (inches), a perspective flag (0x34c2) and the
+/// field of view in degrees (0x34c4).
+fn camera_of(c: &Node) -> Option<crate::skp::SkpCamera> {
+    let v = |t: u16| -> Option<DVec3> {
+        let f = c.get(t)?.f64s();
+        (f.len() >= 3).then(|| DVec3::new(f[0], f[1], f[2]))
+    };
+    let (eye, target, up) = (v(0x34bd)?, v(0x34be)?, v(0x34bf)?);
+    let fov = c.get(0x34c4)?.f64s().first().copied()?;
+    let perspective = c.get(0x34c2).is_none_or(|p| p.num() != 0);
+    let sane = |p: DVec3| p.is_finite() && p.abs().max_element() < 1e7;
+    let ok = sane(eye) && sane(target) && eye.distance(target) > 1e-6 && up.is_finite() && (up.length() - 1.0).abs() < 1e-3 && (1.0..=170.0).contains(&fov);
+    ok.then_some(crate::skp::SkpCamera { eye, target, up, fov, perspective })
 }
 
 /// A picture from a file, ready to keep: bounded work (a count, a pixel budget; the caller's deadline bounds the time).

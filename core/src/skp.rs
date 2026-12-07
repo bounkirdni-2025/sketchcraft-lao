@@ -898,6 +898,16 @@ pub struct SkpFile {
     pub layers: HashMap<u32, (String, bool)>,
     /// where SketchUp's view stood when the file was saved (`camera`)
     pub camera: Option<SkpCamera>,
+    /// the file's scenes (pages), in tab order
+    pub scenes: Vec<SkpScene>,
+}
+
+/// One SketchUp scene: its name and camera, and the tags (by `layers` key) it hides, when it remembers tag visibility.
+#[derive(Debug, Clone, Default)]
+pub struct SkpScene {
+    pub name: String,
+    pub camera: Option<SkpCamera>,
+    pub hidden_tags: Option<Vec<u32>>,
 }
 
 /// SketchUp's camera as the file keeps it (inches): the view it opens on.
@@ -909,6 +919,34 @@ pub struct SkpCamera {
     /// the field of view, degrees (SketchUp's, up and down the view)
     pub fov: f64,
     pub perspective: bool,
+}
+
+/// The most scenes a file brings in.
+const MAX_SCENES: usize = 200;
+
+/// The file's scenes as saved views (name, camera and, where the scene remembers them, the tags it shows). A scene
+/// with no camera is left out; a name already taken gets a number. Returns how many came in.
+fn add_scenes(m: &mut Model, file: &SkpFile, at: DVec3) -> usize {
+    let mut n = 0;
+    for sc in file.scenes.iter().take(MAX_SCENES) {
+        let Some(c) = sc.camera else { continue };
+        let mut name: String = sc.name.chars().take(200).collect();
+        if name.trim().is_empty() {
+            name = format!("Scene {}", n + 1);
+        }
+        let base = name.clone();
+        let mut k = 2;
+        while m.views.iter().any(|v| v.name == name) {
+            name = format!("{base} ({k})");
+            k += 1;
+        }
+        let tags = sc.hidden_tags.as_ref().map(|hidden| {
+            file.layers.iter().map(|(id, (tag, _))| (tag.clone(), !hidden.contains(id))).collect::<BTreeMap<String, bool>>()
+        });
+        m.views.push(crate::model::View { name, eye: (at + c.eye * INCH).to_array(), target: (at + c.target * INCH).to_array(), fov: c.fov, photo: None, style: None, tags, hidden: None, section: None, only: None });
+        n += 1;
+    }
+    n
 }
 
 /// The file's camera: the first CCamera after its class header (the model's own view; scenes keep theirs later).
@@ -2009,6 +2047,7 @@ pub fn import(m: &mut Model, d: &[u8], at: DVec3, name: &str) -> Result<ImportSu
     }
     summary.openings_cut = cut_glued_openings(m);
     summary.camera = file.camera.map(|c| ((at + c.eye * INCH).to_array(), (at + c.target * INCH).to_array(), c.fov));
+    summary.scenes = add_scenes(m, &file, at);
     summary.report = build_report(&file, &summary, dims_skipped, texts);
     // drop definitions nothing uses (SketchUp keeps unused ones in the file)
     summary.components = m.definitions.len();
@@ -2307,6 +2346,8 @@ pub struct ImportSummary {
     pub openings_cut: usize,
     /// the view the file was saved with, placed like the model (metres): eye, target, field of view (degrees)
     pub camera: Option<([f64; 3], [f64; 3], f64)>,
+    /// the file's scenes that came across as saved views
+    pub scenes: usize,
     /// the words of the text labels left out (the first `MAX_LISTED_LABELS`), so they can be added by hand
     pub skipped_labels: Vec<String>,
     /// what came across and what did not, for the person to read (the app's report after an import)
