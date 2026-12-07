@@ -73,7 +73,7 @@ import { prepareImage } from "./textures";
 import { savedSettings, store } from "./skins";
 import { PROFILE_IDS, railingCommand, railingSummary, sweepCommand, sweepSummary } from "./assemblies";
 import { AssemblyOptions } from "./assemblyui";
-import { PRESET_NAME_KEY, STYLE_KEY, STYLE_PRESETS, chosenStyle, readChosenStyle, startingStyles, styleForModel } from "./styledefaults";
+import { PRESET_NAME_KEY, STYLE_KEY, STYLE_PRESETS, chosenStyle, presetOf, readChosenStyle, startingStyles, styleForModel } from "./styledefaults";
 import { AiPanel } from "./aibox";
 import { panelTabs, readSideTab, shownTab, SIDE_TAB_KEY, stepTab, type SideTab } from "./sidetabs";
 import { labsAi } from "./labs";
@@ -1513,7 +1513,7 @@ function ModelingApp() {
         <span>{tr("app.preset")}</span>
         <select
           className="units-select"
-          value=""
+          value={presetOf(styles)}
           onChange={(e) => {
             const p = STYLE_PRESETS.find((x) => x.name === e.target.value);
             if (p) setStyles((s) => ({ ...s, ...p.styles }));

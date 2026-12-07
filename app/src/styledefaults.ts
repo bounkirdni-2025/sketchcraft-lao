@@ -22,6 +22,13 @@ export const STYLE_PRESETS: StylePreset[] = [
   { name: "Night", styles: { face: "shaded", background: "night", profiles: true, sketchy: false, extensions: false, ao: false, edges: true, lineWeights: true } },
 ];
 
+/** The preset the current styles are, if they are one: the Style panel's Preset list shows it, not "Choose…" (a tester
+ * picked a preset, the look changed and the list still said "Choose…"). Only what a preset sets is compared. */
+export function presetOf(styles: object): string {
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  return STYLE_PRESETS.find((p) => Object.entries(p.styles).every(([k, v]) => same((styles as Record<string, unknown>)[k], v)))?.name ?? "";
+}
+
 /** the message id for each preset's name (the names themselves stay English; they are what the code finds a preset by) */
 export const PRESET_NAME_KEY: Record<string, string> = { Classic: "style.preset.classic", Default: "style.preset.default", Architectural: "welcome.architectural", "Sketchy on paper": "style.preset.sketchy", "Hidden line": "menu.face.hiddenline", Blueprint: "menu.bg.blueprint", Clay: "style.preset.clay", Night: "menu.bg.night" };
 
