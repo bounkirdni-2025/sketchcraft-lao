@@ -3,6 +3,7 @@
 //
 // Inside the desktop app this calls Tauri; in a plain browser it talks to
 // `sketchcraft bridge` on 127.0.0.1:5175.
+import type { AnimData } from "./anim";
 import { spliceList, type Ops } from "./scenedelta";
 import { attachInstanced, type InstancedGroup, type SceneLists } from "./instanced";
 import { invoke } from "@tauri-apps/api/core";
@@ -247,6 +248,10 @@ export interface Scene {
   edgeList: EdgeInfo[];
   /** video clips, played in order */
   timeline?: { clips: Clip[] };
+  /** object animation: the keys on groups and components (core/src/anim.rs); absent when there are none */
+  anim?: AnimData | null;
+  /** seconds: the view shows the model posed at this time (the model itself is not changed) */
+  anim_at?: number | null;
   edges: Float32Array;
   edgeIds: Uint32Array;
   /** per segment of `edges`: 0 for the default line, else a 1-based index into `edgeStyles` */
