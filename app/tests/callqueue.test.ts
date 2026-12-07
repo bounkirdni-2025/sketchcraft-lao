@@ -19,7 +19,7 @@ describe("callQueue", () => {
   });
 });
 
-describe("oneAtATime (#542: the 700 ms model poll)", () => {
+describe("oneAtATime (#551: the 700 ms model poll)", () => {
   it("does not start another while the last one has no answer yet", async () => {
     let started = 0;
     const poll = oneAtATime(() => (started++, never()));

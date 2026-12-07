@@ -817,7 +817,7 @@ function ModelingApp() {
   useEffect(() => {
     refresh();
     // pick up edits Claude makes over MCP
-    // one poll at a time: a slow answer is waited for, not asked again every 700 ms behind it (#542)
+    // one poll at a time: a slow answer is waited for, not asked again every 700 ms behind it (#551)
     const poll = oneAtATime(sync);
     const id = window.setInterval(async () => {
       if (await poll().catch(() => false)) {

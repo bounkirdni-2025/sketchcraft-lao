@@ -550,7 +550,7 @@ export async function loadScene(): Promise<Scene> {
   return sc;
 }
 /** whether another program changed the model; in a browser tab nothing else can */
-// (the desktop poll is not in the commands' line: a slow answer to it must never hold a click back, #542)
+// (the desktop poll is not in the commands' line: a slow answer to it must never hold a click back, #551)
 export const sync = () => (inTauri ? invoke<boolean>("sync") : inWasm ? Promise.resolve(false) : http<boolean>("/sync"));
 
 /** The built-in library. `figure`: a scale figure (people, cyclists, flat cars), listed on its own. */

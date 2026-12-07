@@ -1,4 +1,4 @@
-// How the page talks to the desktop engine without ever being locked out of it (#542).
+// How the page talks to the desktop engine without ever being locked out of it (#551).
 //
 // Engine commands go one after another, in the order they were asked (they run off the window's thread, #296). That
 // queue must hold only what a person or a plugin asked for. The 700 ms "did another program change the model?" poll
