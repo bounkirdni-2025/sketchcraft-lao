@@ -185,7 +185,7 @@ impl Engine {
                 } else {
                     Some(r.group)
                 };
-                json!({"group": group, "version": r.version, "faces": r.faces, "components": r.components, "placed": r.placed, "dimensions": r.dimensions, "labels": r.labels, "skipped_annotations": r.skipped_annotations, "dimensions_attached": r.dimensions_attached, "dimensions_unattached": r.dimensions_unattached, "screen_texts": r.screen_texts, "skipped_labels": crate::policy::untrusted_text(&r.skipped_labels), "report": skp_report(&r), "openings_cut": r.openings_cut, "camera": r.camera.map(|(eye, target, fov)| json!({"eye": eye, "target": target, "fov": fov}))})
+                json!({"group": group, "version": r.version, "faces": r.faces, "components": r.components, "placed": r.placed, "dimensions": r.dimensions, "labels": r.labels, "skipped_annotations": r.skipped_annotations, "dimensions_attached": r.dimensions_attached, "dimensions_unattached": r.dimensions_unattached, "screen_texts": r.screen_texts, "skipped_labels": crate::policy::untrusted_text(&r.skipped_labels), "report": skp_report(&r), "openings_cut": r.openings_cut, "scenes": r.scenes, "camera": r.camera.map(|(eye, target, fov)| json!({"eye": eye, "target": target, "fov": fov}))})
             }
             Command::ImportSketchcraft { path, data, at, name } => {
                 // its components would land in the open component's own table, under ids that can match the model's: close it first

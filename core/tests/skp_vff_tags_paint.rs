@@ -53,6 +53,15 @@ fn placement(n: u16, guid: &str, x: f64, material: u16, tag: u16, flags: u8) -> 
     rec(0x1d4c, &rec(0x1964, &cat(&[header(n, material, tag, flags), rec(0x1965, guid.as_bytes()), rec(0x1966, &m)])))
 }
 
+fn camera(eye: &[f64; 3], target: &[f64; 3], fov: f64) -> Vec<u8> {
+    rec(0x34bc, &cat(&[rec(0x34bd, &f64s(eye)), rec(0x34be, &f64s(target)), rec(0x34bf, &f64s(&[0.0, 0.0, 1.0])), rec(0x34c2, &[1]), rec(0x34c4, &f64s(&[fov]))]))
+}
+/// A scene (page): its name, camera and the ids of the tags it hides (a length byte, then the id's bytes).
+fn scene(name: &str, eye: [f64; 3], fov: f64, hidden: &[u16]) -> Vec<u8> {
+    let ids: Vec<u8> = hidden.iter().flat_map(|h| [2u8, h.to_le_bytes()[0], h.to_le_bytes()[1]]).collect();
+    rec(0x7148, &cat(&[rec(0x7149, &[0xff, 1, 0, 0]), rec(0x714a, &camera(&eye, &[0.0, 0.0, 0.0], fov)), rec(0x7150, &ids), rec(0x7153, name.as_bytes())]))
+}
+
 fn png() -> Vec<u8> {
     let mut out = std::io::Cursor::new(Vec::new());
     image::RgbImage::from_pixel(4, 4, image::Rgb([200, 30, 30])).write_to(&mut out, image::ImageFormat::Png).unwrap();
@@ -72,6 +81,8 @@ fn file() -> Vec<u8> {
         &cat(&[
             rec(0x1f7, &cat(&[material(101, "Fabric"), material(102, "Oak"), material(103, "Cloth")])),
             rec(0x1f8, &rec(0x3a98, &rec(0x3a99, &cat(&[tag(1, "Layer0", false), tag(2, "Walls", false), tag(3, "Hidden things", true)])))),
+            rec(0x1fa, &camera(&[100.0, 200.0, 60.0], &[0.0, 0.0, 0.0], 35.0)),
+            rec(0x207, &rec(0x6d60, &rec(0x6d61, &cat(&[scene("First", [10.0, 20.0, 30.0], 40.0, &[3]), scene("Second", [1.0, 2.0, 3.0], 50.0, &[])])))),
             rec(0x1f9, &rec(0x1770, &rec(0x1771, &cat(&[square_def("{A}", 100), square_def("{B}", 200)])))),
             rec(
                 0x1f6,
@@ -131,4 +142,28 @@ fn tags_paint_hidden_and_pictures() {
     // two pictures found ("./pic.png" and the archive-rooted one); the third names a picture that isn't there
     assert_eq!(s.report.textured_materials, 3);
     assert_eq!(s.report.textures, 2);
+}
+
+#[test]
+fn scenes_come_in_as_saved_views_with_their_cameras_and_tags() {
+    let mut m = Model::default();
+    let s = sketchcraft::skp::import(&mut m, &file(), DVec3::ZERO, "t").unwrap();
+    assert_eq!(s.scenes, 2);
+    let names: Vec<&str> = m.views.iter().map(|v| v.name.as_str()).collect();
+    assert_eq!(names, ["First", "Second"]);
+    let v = &m.views[0];
+    assert!((v.fov - 40.0).abs() < 1e-9);
+    assert!((v.eye[0] - 10.0 * 0.0254).abs() < 1e-9 && (v.eye[2] - 30.0 * 0.0254).abs() < 1e-9, "{:?}", v.eye);
+    // the first scene hides the tag with id 3
+    let t = v.tags.as_ref().expect("a scene that lists its hidden tags remembers tag visibility");
+    assert_eq!(t.get("Hidden things"), Some(&false));
+    assert_eq!(t.get("Walls"), Some(&true));
+    assert_eq!(m.views[1].tags.as_ref().unwrap().get("Hidden things"), Some(&true));
+    // the model's own view comes across too
+    let c = s.camera.expect("the model's camera");
+    assert!((c.0[0] - 100.0 * 0.0254).abs() < 1e-9 && (c.2 - 35.0).abs() < 1e-9);
+    // a scene name already in the model gets a number
+    let again = sketchcraft::skp::import(&mut m, &file(), DVec3::ZERO, "t").unwrap();
+    assert_eq!(again.scenes, 2);
+    assert!(m.views.iter().any(|v| v.name == "First (2)"));
 }
