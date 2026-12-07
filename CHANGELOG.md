@@ -7,6 +7,13 @@ What changed in each SketchCraft release, newest first. The format follows
 ## [Unreleased]
 
 ### Added
+- **Play mode (a plugin download).** Press **Play** (File > Plugins, or the tool bar button) and walk the model in first
+  person: eye height, gravity, jumping, stairs and ramps up to a step, walls and tables that stop you, a fly toggle (F),
+  Shift to run, Space to jump or fly up, the mouse to look (drag where the mouse can't be captured), Esc to leave with
+  the view, the camera and the model as they were. The model's own animation plays while you walk, and what moves is
+  solid where it is. **Place spawn point…** says where Play starts (else at the camera); **Add trigger…** and **Make
+  trigger from group…** make volumes that show a message when you walk into them. Collision looks only at what is near,
+  so a big model stays smooth. The walking and collision are adapted from Openworld. Needs SketchCraft 0.3.17. Refs #413.
 - **Object animation in the engine (the start of the animation timeline plugin).** Groups and components can carry keyframes
   on position, rotation, scale and visibility, each key with its own curve (linear, stepped, auto spline or flat) and
   easing. The keys are saved in the model file (a file without them is unchanged, and older files open as before) and are

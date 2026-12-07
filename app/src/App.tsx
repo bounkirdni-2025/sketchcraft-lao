@@ -1,4 +1,9 @@
 import { LocaleProvider, useLocale } from "./locale";
+import { PlaySession, type PlayHud } from "./play/session";
+import { PlayOverlay, PLAY_PLUGIN } from "./play/overlay";
+import { withoutGroups } from "./play/hide";
+import { findMarkers } from "./play/markers";
+import { animRange, hasKeys } from "./anim";
 import { Welcome, startWords, welcomeAtStart } from "./welcome";
 import { cleanLabel, cleanText } from "./pluginclean";
 import { glideOn, setGlide as saveGlide } from "./glide";
@@ -210,6 +215,8 @@ export default function App() {
 
 function ModelingApp() {
   const [scene, setScene] = useState<Scene | null>(null);
+  const sceneRef = useRef<Scene | null>(null);
+  sceneRef.current = scene;
   // a new window starts with Select, as SketchUp does: a stray click picks, it never starts drawing
   const [tool, setTool] = useState<Tool>("select");
   const [sel, setSel] = useState<Sel>(EMPTY);
@@ -532,7 +539,44 @@ function ModelingApp() {
   );
   // what a plugin says is shown as the plugin's, never in the app's own voice
   const sayAs = useCallback((plugin: Plugin, t: string, bad?: boolean, undo?: boolean) => say(plugin.builtin ? t : trRef.current("app.pluginSays").replace("{name}", () => String(cleanLabel(plugin.name, 40))).replace("{text}", () => String(t)), bad, undo), [say]);
-  const { plugins, setPlugins, pluginShown, setPluginShown, pluginRuns, toolSession, pluginTool, pluginForm, runningPlugins, reloadPlugins, livePlugins, pluginButtons, runPluginCommand } = usePlugins({ sel, scene, tool, setTool, say, sayAs, runForPlugin, refresh });
+  const { plugins, setPlugins, pluginShown, setPluginShown, pluginRuns, toolSession, pluginTool, pluginForm, runningPlugins, reloadPlugins, livePlugins, pluginButtons, runPluginCommand } = usePlugins({ sel, scene, tool, setTool, say, sayAs, runForPlugin, refresh, appCommand: (pid, cid) => (pid === PLAY_PLUGIN && cid === "play" ? (startPlayRef.current(), true) : false) });
+  // Play mode (#413): the view walks the model. It is an app mode the Play mode download turns on; the plugin's own commands only place spawn points and triggers
+  const startPlayRef = useRef<() => void>(() => {});
+  const playSession = useRef<PlaySession | null>(null);
+  const [playHud, setPlayHud] = useState<PlayHud | null>(null);
+  // while it plays, spawn points and triggers are not drawn (they are for the builder)
+  const playing = playHud != null;
+  const viewScene = useMemo(() => (playing && scene ? withoutGroups(scene, findMarkers(scene).ids) : scene), [playing, scene]);
+  const stopPlay = useCallback(() => playSession.current?.stop(), []);
+  // a new picture of the model (an animation pose) is what Play collides with; closing the window ends Play
+  useEffect(() => {
+    if (scene) playSession.current?.setScene(scene);
+  }, [scene]);
+  useEffect(() => () => playSession.current?.stop(), []);
+  startPlayRef.current = () => {
+    if (playSession.current?.active) return;
+    const sc = sceneRef.current;
+    const rig = api.current?.playRig();
+    if (!sc || !sc.positions.length) return say(tr("play.empty"), true);
+    if (!rig) return say(tr("play.parallel"), true);
+    // the model's own animation plays while you walk, as a picture of it (nothing is edited)
+    const hasAnim = hasKeys(sc.anim);
+    const s = new PlaySession({
+      rig,
+      scene: sc,
+      onHud: setPlayHud,
+      onEnd: () => {
+        playSession.current = null;
+        setPlayHud(null);
+        void refresh();
+      },
+      anim: hasAnim ? { range: animRange(sc.anim), show: async (time) => void (await exec({ cmd: "anim_show", time }), await refresh()) } : undefined,
+    });
+    playSession.current = s;
+    s.start();
+    if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__sketchcraftPlay = s;
+  };
+
   // every shortcut change re-renders the app (so tool tips and the ? sheet show the new keys); plugin commands can be given keys too
   useKeymap();
   const pluginCommandDefs = livePlugins.flatMap((pl) => pl.commands.map((c) => ({ id: `plugin:${pl.id}:${c.id}`, label: c.label, group: "Plugins" as const, key: "" })));
@@ -1930,7 +1974,7 @@ function ModelingApp() {
             setStyles((s) => ({ ...s, help: false }));
             say(tr("app.helpHidden"));
           }}
-          scene={scene}
+          scene={viewScene}
           tool={tool}
           setTool={chooseTool}
           sel={sel}
@@ -2269,6 +2313,7 @@ function ModelingApp() {
         {scene && loftPanel && <LoftPanel key={loftPanel.group ?? "new"} sel={sel} run={run} group={loftPanel.group} onSay={say} onClose={() => setLoftPanel(null)} />}
         {scene && <FlipbookBar scene={scene} run={run} refresh={refresh} busy={runningPlugins.length > 0} />}
         {scene?.laid_out && <LaidOutBar laid={scene.laid_out} selected={selIds(sel)} units={scene.units || "m"} onBack={backFromLaidOut} />}
+        {playHud && <PlayOverlay hud={playHud} onLeave={stopPlay} />}
         {toast && (
           <div className={`toast ${toast.bad ? "bad" : ""}`} role={toast.bad ? "alert" : "status"} title={toast.bad && !toast.undo ? tr("app.toastDismiss") : undefined} onClick={toast.bad && !toast.undo ? () => setToast(null) : undefined}>
             {toast.text}

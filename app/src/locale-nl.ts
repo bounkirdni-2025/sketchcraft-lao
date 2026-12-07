@@ -3079,4 +3079,10 @@ export default {
   "livelink.big": "Groot model: het bestand wordt {seconds} s nadat je stopt met wijzigen bijgewerkt.",
   "livelink.d5": "Importeer dit bestand eenmalig in D5 Render en gebruik daarna de modelupdate ervan wanneer SketchCraft meldt dat het is bijgewerkt. Houd het bestand op dezelfde plek.",
   "files.androidSaveFailed": "Kon het bestand niet schrijven naar de plek die je koos ({error}). Probeer Opslaan als en kies een andere map.",
+  "play.hint": "Play: W A S D om te lopen, de muis om rond te kijken, Shift om te rennen, Spatie om te springen, F om te vliegen, Esc om te stoppen",
+  "play.hintFly": "Vliegen: W A S D om te bewegen, Spatie omhoog, C omlaag, F om te lopen, Esc om te stoppen",
+  "play.drag": "Klik en sleep om rond te kijken.",
+  "play.leave": "Play verlaten",
+  "play.empty": "Er is nog niets om doorheen te lopen.",
+  "play.parallel": "Zet Parallel uit om te spelen: Play heeft het perspectiefbeeld nodig.",
 };

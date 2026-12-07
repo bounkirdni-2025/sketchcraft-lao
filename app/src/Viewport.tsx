@@ -3248,6 +3248,11 @@ export default function Viewport(props: Props) {
     },
     view,
     camera,
+    playRig: () => {
+      const T = t.current;
+      if (!T || T.camera !== T.persp) return null;
+      return { camera: T.persp, controls: T.controls, el: T.renderer.domElement, groundZ: () => T.groundZ };
+    },
     goTo,
     clearSection: () => void live.current.run({ cmd: "section_off" }),
     setSection: (origin: Vec3, normal: Vec3) => {

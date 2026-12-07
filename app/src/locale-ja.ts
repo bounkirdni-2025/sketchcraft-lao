@@ -3079,4 +3079,10 @@ export default {
   "livelink.big": "大きなモデル: 最後の変更から {seconds} 秒後にファイルを更新します。",
   "livelink.d5": "D5 Render ではこのファイルを一度インポートし、SketchCraft が更新したと知らせたら D5 のモデル更新を使ってください。ファイルは同じ場所に置いてください。",
   "files.androidSaveFailed": "選んだ場所にファイルを書き込めませんでした ({error})。「名前を付けて保存」で別のフォルダを選んでください。",
+  "play.hint": "Play: W A S D で歩く、マウスで見回す、Shift で走る、Space でジャンプ、F で飛ぶ、Esc で終了",
+  "play.hintFly": "飛行中: W A S D で移動、Space で上昇、C で下降、F で歩行に戻る、Esc で終了",
+  "play.drag": "クリックしてドラッグすると見回せます。",
+  "play.leave": "Play を終了",
+  "play.empty": "まだ歩ける場所がありません。",
+  "play.parallel": "Play には透視図が必要です。平行投影をオフにしてください。",
 };

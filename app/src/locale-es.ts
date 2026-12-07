@@ -3079,4 +3079,10 @@ export default {
   "livelink.big": "Modelo grande: el archivo se actualiza {seconds} s después del último cambio.",
   "livelink.d5": "En D5 Render, importe este archivo una vez y luego use su actualización de modelo cuando SketchCraft indique que se actualizó. Mantenga el archivo en el mismo lugar.",
   "files.androidSaveFailed": "No se pudo escribir el archivo en el lugar elegido ({error}). Prueba Guardar como y elige otra carpeta.",
+  "play.hint": "Play: W A S D para caminar, el ratón para mirar, Mayús para correr, Espacio para saltar, F para volar, Esc para salir",
+  "play.hintFly": "Volando: W A S D para moverse, Espacio sube, C baja, F para caminar, Esc para salir",
+  "play.drag": "Haz clic y arrastra para mirar.",
+  "play.leave": "Salir de Play",
+  "play.empty": "Todavía no hay nada por donde caminar.",
+  "play.parallel": "Desactiva Paralela para jugar: Play necesita la vista en perspectiva.",
 };

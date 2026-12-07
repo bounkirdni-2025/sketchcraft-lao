@@ -3079,4 +3079,10 @@ export default {
   "livelink.big": "大型模型：停止修改 {seconds} 秒后更新文件。",
   "livelink.d5": "在 D5 Render 中导入该文件一次，之后在 SketchCraft 提示文件已更新时使用其模型更新功能。请把文件放在同一位置。",
   "files.androidSaveFailed": "无法将文件写入你选择的位置（{error}）。请尝试“另存为”并选择其他文件夹。",
+  "play.hint": "Play：W A S D 行走，鼠标环顾，Shift 奔跑，空格跳跃，F 飞行，Esc 退出",
+  "play.hintFly": "飞行中：W A S D 移动，空格上升，C 下降，F 切换回行走，Esc 退出",
+  "play.drag": "点击并拖动可环顾四周。",
+  "play.leave": "退出 Play",
+  "play.empty": "还没有可以走进去的东西。",
+  "play.parallel": "请关闭平行投影再玩：Play 需要透视视图。",
 };

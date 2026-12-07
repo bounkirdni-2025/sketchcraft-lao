@@ -3079,4 +3079,10 @@ export default {
   "livelink.big": "Mô hình lớn: tệp được cập nhật {seconds} s sau khi bạn ngừng thay đổi.",
   "livelink.d5": "Trong D5 Render, hãy nhập tệp này một lần, rồi dùng chức năng cập nhật mô hình của nó khi SketchCraft báo đã cập nhật. Giữ tệp ở cùng một chỗ.",
   "files.androidSaveFailed": "Không ghi được tệp vào nơi bạn đã chọn ({error}). Hãy thử Lưu thành và chọn thư mục khác.",
+  "play.hint": "Play: W A S D để đi, chuột để nhìn, Shift để chạy, Space để nhảy, F để bay, Esc để thoát",
+  "play.hintFly": "Đang bay: W A S D để di chuyển, Space lên, C xuống, F để đi bộ, Esc để thoát",
+  "play.drag": "Nhấp và kéo để nhìn quanh.",
+  "play.leave": "Thoát Play",
+  "play.empty": "Chưa có gì để đi qua.",
+  "play.parallel": "Hãy tắt chế độ Song song để chơi: Play cần góc nhìn phối cảnh.",
 };

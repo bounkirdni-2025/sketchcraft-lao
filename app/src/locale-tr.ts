@@ -3079,4 +3079,10 @@ export default {
   "livelink.big": "Büyük model: dosya, değiştirmeyi bıraktıktan {seconds} sn sonra güncellenir.",
   "livelink.d5": "D5 Render'da bu dosyayı bir kez içe aktarın, sonra SketchCraft güncellediğini söylediğinde model güncellemesini kullanın. Dosyayı aynı yerde tutun.",
   "files.androidSaveFailed": "Dosya seçtiğiniz yere yazılamadı ({error}). Farklı kaydet'i deneyin ve başka bir klasör seçin.",
+  "play.hint": "Play: yürümek için W A S D, bakmak için fare, koşmak için Shift, zıplamak için Boşluk, uçmak için F, çıkmak için Esc",
+  "play.hintFly": "Uçuş: hareket için W A S D, Boşluk yukarı, C aşağı, yürümek için F, çıkmak için Esc",
+  "play.drag": "Etrafa bakmak için tıklayıp sürükleyin.",
+  "play.leave": "Play'den çık",
+  "play.empty": "Henüz içinde yürünecek bir şey yok.",
+  "play.parallel": "Oynamak için Paralel görünümü kapatın: Play perspektif görünüm ister.",
 };

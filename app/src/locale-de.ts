@@ -3079,4 +3079,10 @@ export default {
   "livelink.big": "Großes Modell: Die Datei wird {seconds} s nach Ihrer letzten Änderung aktualisiert.",
   "livelink.d5": "Importieren Sie die Datei einmal in D5 Render und nutzen Sie dann dessen Modellaktualisierung, wenn SketchCraft meldet, dass die Datei aktualisiert wurde. Lassen Sie die Datei am selben Ort.",
   "files.androidSaveFailed": "Die Datei konnte nicht an den gewählten Ort geschrieben werden ({error}). Versuche „Speichern unter“ mit einem anderen Ordner.",
+  "play.hint": "Play: W A S D gehen, Maus umsehen, Umschalt rennen, Leertaste springen, F fliegen, Esc beenden",
+  "play.hintFly": "Flug: W A S D bewegen, Leertaste hoch, C runter, F gehen, Esc beenden",
+  "play.drag": "Zum Umsehen klicken und ziehen.",
+  "play.leave": "Play beenden",
+  "play.empty": "Es gibt noch nichts zum Durchlaufen.",
+  "play.parallel": "Schalten Sie Parallel aus: Play braucht die perspektivische Ansicht.",
 };
