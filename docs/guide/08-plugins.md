@@ -9,7 +9,7 @@ Two plugins come with the app (Cut list and Map region). The rest are free
 downloads: **File › Plugins ▸ Get more plugins…** opens
 [trysketchcraft.com/plugins](https://trysketchcraft.com/plugins/) in your browser;
 download one, then **Manage plugins… › Install from file…**. Trace a GIF, Shelf unit,
-Stud wall, Copy along a path, Scatter and Blueprint trace are downloads, described below. A downloaded plugin may come with a
+Stud wall, Copy along a path, Scatter, Blueprint trace and Selection filters are downloads, described below. A downloaded plugin may come with a
 sample file of its own (Trace a GIF has a dancing bird).
 
 ## The plugins
@@ -43,6 +43,12 @@ sample file of its own (Trace a GIF has a dancing bird).
   many didn't fit the spacing) before anything is built; there is a cap of 5000 in one go. They come out as instances of
   your components, in one group, and one Undo takes them all away. It works on flat faces and on terrain made from
   contours. **Scatter: sample hill** draws a hill, a tree and a painted path to try it on.
+- **Selection filters** (a download): narrow what is selected, from **File › Plugins**. **Keep only edges / faces / groups /
+  components** drops the other kinds from the selection (or selects every one of that kind when nothing is selected);
+  **Keep only a tag…** and **Keep only a material…** ask which; **Select all of the same component** and **Select all faces
+  with this material** start from one selected thing; **Invert the selection** flips what is selected (in the open group);
+  **Select connected** adds everything joined to the selection; **Select by size…** finds faces under or over an area, or edges
+  shorter or longer than a length. Filters only highlight: they don't change the model and aren't undo steps.
 - **Blueprint trace** (a download): turn a floor-plan picture into a model. Choose **File › Plugins › Blueprint trace…**,
   pick a PNG or JPEG (a clean export or a scan; **Use the sample** is a small house with its top dimension, 9.76 m, to
   try it on), and the plan is laid flat on the ground. Click the two ends of a length you know (a dimension string, a

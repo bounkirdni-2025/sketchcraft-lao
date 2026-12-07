@@ -140,6 +140,7 @@ impl Command {
                 | Command::SelectRing { .. }
                 | Command::SelectGrow { .. }
                 | Command::SameAs { .. }
+                | Command::Entities { .. }
                 | Command::Section { .. }
                 | Command::Info
                 | Command::Parts { .. }
@@ -1338,7 +1339,7 @@ impl Engine {
                 Command::Edit { .. } | Command::Close { .. } | Command::Explode { .. } | Command::Components { .. } |
                 Command::Ungroup { .. } | Command::MakeUnique { .. } | Command::Connected { .. } |
                 Command::SelectLoop { .. } | Command::SelectRing { .. } | Command::SelectGrow { .. } |
-                Command::SameAs { .. } | Command::Resize { .. } | Command::SetAxes { .. } | Command::AlignAxes { .. }
+                Command::SameAs { .. } | Command::Entities { .. } | Command::Resize { .. } | Command::SetAxes { .. } | Command::AlignAxes { .. }
             ) => self.run_groups(c),
             c @ (
                 Command::Hide { .. } | Command::Unhide { .. } | Command::Tag { .. } | Command::TagVisible { .. } |

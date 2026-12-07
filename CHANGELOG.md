@@ -7,6 +7,13 @@ What changed in each SketchCraft release, newest first. The format follows
 ## [Unreleased]
 
 ### Added
+- **Selection filters (a plugin download).** Narrow a selection or select everything of a kind: **Keep only edges / faces /
+  groups / components**, **Keep only a tag…**, **Keep only a material…**, **Select all of the same component**, **Select all
+  faces with this material**, **Invert the selection**, **Select connected** and **Select by size…** (faces under or over an
+  area, edges shorter or longer than a length). With nothing selected a filter looks at the whole open group. Selecting only
+  highlights: it never changes the model and is not an undo step. For plugin authors: `ctx.select({ faces, edges, groups,
+  instances })` sets the selection, and the read-only `entities` command lists what is in the open group (faces with area,
+  material and tag; edges with length; groups; components).
 - **Blueprint trace (a plugin download).** Turn a floor-plan picture (a PNG or JPEG, a clean export or a scan) into a model.
   **File › Plugins › Blueprint trace…**: pick the picture (or **Use the sample**), click the two ends of a length you know
   on the plan and type it to set the scale, and a form says what was found (walls, doors, windows, passages, stairs) and

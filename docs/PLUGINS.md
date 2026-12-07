@@ -20,7 +20,7 @@ the next time you open the Plugins menu, and in Shift+S.
 Only two plugins ship inside the app: **Cut list** and **Map region**. Every other plugin is a
 download: **File › Plugins ▸ Get more plugins…** (also in Manage plugins… and Shift+S) opens the
 library at <https://trysketchcraft.com/plugins/>, and **Manage plugins… › Install from file…** installs
-the `.zip` you downloaded. Trace a GIF, Shelf unit, Stud wall, Copy along a path, Animation timeline, Scatter, Play mode and Blueprint trace are downloads; their source stays in
+the `.zip` you downloaded. Trace a GIF, Shelf unit, Stud wall, Copy along a path, Animation timeline, Scatter, Play mode, Blueprint trace and Selection filters are downloads; their source stays in
 `core/plugins/`, and the website zips it from there (everything in the folder at the top of the zip).
 
 ```json
@@ -89,6 +89,7 @@ and can be `async`. `ctx` has:
 | `ctx.show({ title, text, table })` | show a result; `table` is `{ columns: [...], rows: [[...], ...] }`, which people can copy or save as CSV |
 | `ctx.ask(form)` | shows a form and returns the answers, or `null` if cancelled (below) |
 | `ctx.toast(text)` | a short message at the top of the model |
+| `ctx.select({ faces, edges, groups, instances })` | select these things (lists of ids; a kind left out is empty). Only the highlight changes: the model and the undo history are untouched. At most 200 times a run. Read what is in the open group with the `entities` command |
 | `ctx.pickFile({ accept, title, text })` | the person picks a file; `{ name, bytes }` or `null` (below) |
 | `ctx.fetch(url)` | download from a host your plugin.json lists (below) |
 | `ctx.progress(text, fraction)` | say how far a long run has got (`fraction` 0–1 is optional) |

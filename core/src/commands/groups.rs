@@ -178,6 +178,52 @@ impl Engine {
                     json!({"faces": faces})
                 }
             }
+            Command::Entities { kinds } => {
+                const CAP: usize = 100_000;
+                let ctx = m.active_group;
+                let want = |k: &str| kinds.is_empty() || kinds.iter().any(|x| x == k);
+                if let Some(bad) = kinds.iter().find(|k| !["faces", "edges", "groups", "instances"].contains(&k.as_str())) {
+                    bail!("entities: kinds are faces, edges, groups and instances (not \"{bad}\")");
+                }
+                let mut out = serde_json::Map::new();
+                let mut cut: Vec<&str> = Vec::new();
+                if want("faces") {
+                    let ids: Vec<Id> = m.faces.iter().filter(|(_, f)| f.group == ctx && !f.hidden).map(|(k, _)| *k).collect();
+                    if ids.len() > CAP {
+                        cut.push("faces");
+                    }
+                    let list: Vec<Value> = ids.into_iter().take(CAP).map(|id| json!({"id": id, "area": m.face_area(id), "material": m.faces[&id].material, "tag": m.group_tag(ctx)})).collect();
+                    out.insert("faces".into(), json!(list));
+                }
+                if want("edges") {
+                    let ids: Vec<Id> = m.edges.iter().filter(|(_, e)| e.group == ctx && !e.hidden && !e.soft).map(|(k, _)| *k).collect();
+                    if ids.len() > CAP {
+                        cut.push("edges");
+                    }
+                    let list: Vec<Value> = ids.into_iter().take(CAP).map(|id| {
+                        let e = &m.edges[&id];
+                        json!({"id": id, "length": m.p(e.a).distance(m.p(e.b)), "curve": e.curve})
+                    }).collect();
+                    out.insert("edges".into(), json!(list));
+                }
+                if want("groups") {
+                    let list: Vec<Value> = m.groups.iter().filter(|(_, g)| g.parent == ctx && !g.hidden).map(|(k, g)| json!({"id": k, "name": g.name, "tag": g.tag})).take(CAP + 1).collect();
+                    if list.len() > CAP {
+                        cut.push("groups");
+                    }
+                    out.insert("groups".into(), json!(list.into_iter().take(CAP).collect::<Vec<_>>()));
+                }
+                if want("instances") {
+                    let list: Vec<Value> = m.instances.iter().filter(|(_, i)| i.parent == ctx && !i.hidden).map(|(k, i)| json!({"id": k, "name": i.name, "component": i.def, "tag": i.tag})).take(CAP + 1).collect();
+                    if list.len() > CAP {
+                        cut.push("instances");
+                    }
+                    out.insert("instances".into(), json!(list.into_iter().take(CAP).collect::<Vec<_>>()));
+                }
+                out.insert("context".into(), json!(ctx));
+                out.insert("truncated".into(), json!(cut));
+                Value::Object(out)
+            }
             Command::Resize { factor } => {
                 m.resize(factor)?;
                 json!({"factor": factor})

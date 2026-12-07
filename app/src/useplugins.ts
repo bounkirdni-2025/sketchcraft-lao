@@ -18,8 +18,10 @@ function fingerprint(t: string): string {
   return `${t.length}.${(h >>> 0).toString(36)}`;
 }
 
-export function usePlugins({ sel, scene, tool, setTool, say, sayAs, runForPlugin, refresh, appCommand }: {
+export function usePlugins({ sel, setSel, scene, tool, setTool, say, sayAs, runForPlugin, refresh, appCommand }: {
   sel: Sel;
+  /** a plugin's ctx.select: highlights what it names (the model is not touched) */
+  setSel: (s: Sel) => void;
   scene: Scene | null;
   tool: Tool;
   setTool: (t: Tool | ((t: Tool) => Tool)) => void;
@@ -203,6 +205,7 @@ export function usePlugins({ sel, scene, tool, setTool, say, sayAs, runForPlugin
       run: (cmd) => runForPlugin(cmd, plugin),
       show: (result, pl) => setPluginShown({ result, plugin: pl }),
       toast: (t, bad, undo) => sayAs(plugin, t, bad, undo),
+      select: (s) => setSel(s),
       t: tr,
       running: (r, on) => setRunningPlugins((l) => (on ? [...l, r] : l.filter((x) => x !== r))),
       ask: (form, pl, stop) =>

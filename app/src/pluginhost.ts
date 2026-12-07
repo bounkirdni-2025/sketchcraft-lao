@@ -4,7 +4,7 @@
 import { exec, modelRevision, type Reply } from "./engine";
 import { pluginSandboxHolds } from "./cspcheck";
 import { SANDBOX_PREFACE, startWorker, type SandboxWorker } from "./sandbox";
-import { cleanForm, cleanLabel, displayAllowed, cleanPoint, cleanPreview, cleanResult, type PluginForm, type PluginResult } from "./pluginclean";
+import { cleanForm, cleanLabel, cleanSelection, displayAllowed, cleanPoint, cleanPreview, cleanResult, type PluginForm, type PluginResult } from "./pluginclean";
 import { translate } from "./locale";
 import type { Plugin } from "./plugins";
 
@@ -53,6 +53,8 @@ self.onmessage = async (e) => {
     show: (r) => postMessage({ type: "show", result: JSON.parse(JSON.stringify(r)) }),
     ask: (form) => new Promise((res) => { const rid = ++__rid; __waiting.set(rid, res); postMessage({ type: "ask", rid, form: JSON.parse(JSON.stringify(form)) }); }),
     toast: (t) => postMessage({ type: "toast", text: String(t) }),
+    /** Select these things: { faces, edges, groups, instances } (lists of ids). Only what is highlighted changes, never the model or its undo history. */
+    select: (s) => postMessage({ type: "select", selection: JSON.parse(JSON.stringify(s || {})) }),
     /** The person picks a file (a form with a file field): { name, bytes } or null. Only the bytes, never a path. */
     pickFile: async (o) => {
       o = o || {};
@@ -107,6 +109,8 @@ async function __toolMessage(m) {
 const LIMIT_MS = 60_000;
 /** The longest a Ruby script's recorded commands may take to replay (a JavaScript run has the same limit). */
 export const RUBY_REPLAY_MS = LIMIT_MS;
+/** The most times one plugin run may set the selection. */
+export const MAX_SELECTS = 200;
 /** The most commands one plugin run may send (each is checked, run and counted by the engine). */
 export const MAX_COMMANDS = 10_000;
 
@@ -254,6 +258,8 @@ interface PluginEnv {
   fetch: (cmd: Record<string, unknown>) => Promise<Reply>;
   /** a translator for what the host itself says (English when not given) */
   t?: (id: string) => string;
+  /** set the selection (ctx.select): only what is highlighted, nothing in the model */
+  select?: (s: { faces: number[]; edges: number[]; groups: number[]; instances: number[] }) => void;
 }
 
 const say = (env: { t?: (id: string) => string }, id: string, vars: Record<string, string> = {}) => {
@@ -388,6 +394,8 @@ export function runPlugin(
     t?: (id: string) => string;
     /** person-only engine commands made for the plugin (its downloads); the window's engine when not given */
     fetch?: (cmd: Record<string, unknown>) => Promise<Reply>;
+    /** the plugin asked for a selection (ctx.select); the window highlights it */
+    select?: (s: { faces: number[]; edges: number[]; groups: number[]; instances: number[] }) => void;
   },
 ): Promise<void> {
   const full: PluginEnv = { ...env, fetch: env.fetch ?? exec };
@@ -409,6 +417,7 @@ export function runPlugin(
     const fetches = { n: 0, ms: 0 };
     const queue = jobQueue();
     const forms = formGate();
+    let selects = 0;
     let timer = 0 as unknown as ReturnType<typeof setTimeout>;
     let closing = false;
     // a minute of running (time spent filling in its forms or waiting for downloads doesn't count: those have their own limits)
@@ -459,6 +468,9 @@ export function runPlugin(
           env.toast(`${plugin.name} sent more than ${MAX_COMMANDS} commands, so it was stopped.`, true);
           finish();
         }
+      } else if (m.type === "select") {
+        // at most a few hundred a run, so a plugin can't make the highlight flicker for a minute
+        if (++selects <= MAX_SELECTS) env.select?.(cleanSelection(m.selection));
       } else if (m.type === "ask") await answerAsk(m, worker, plugin, full, clock, forms, handle.stop);
       else if (m.type === "fetch") queue.push(() => answerFetch(m, worker, plugin, full, fetches, clock, batch));
       else if (relayDisplay(m, plugin, full)) return;
