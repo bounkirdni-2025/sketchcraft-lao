@@ -41,6 +41,7 @@ impl Engine {
                             "holes": f.holes.len(),
                             "group": f.group,
                             "material": f.material,
+                            "tag": m.group_tag(f.group),
                         });
                         if outlines {
                             o["outer"] = json!(m.pts(&f.outer).into_iter().map(r).collect::<Vec<_>>());
@@ -89,6 +90,25 @@ impl Engine {
                     Ok((i, place_cut(m, i, host)))
                 })?;
                 json!({"instance": instance, "opening": opening})
+            }
+            Command::PlaceMany { component, spots, center } => {
+                if self.ctx.is_some() {
+                    bail!("Close the component you're editing first: a component can't be placed while another one is open for editing");
+                }
+                if spots.len() > 5000 {
+                    bail!("that is {} placements; the most in one go is 5000", spots.len());
+                }
+                if spots.iter().any(|s| !s.at.iter().chain(s.up.iter().flatten()).all(|v| v.is_finite()) || !s.rotate.is_finite() || !(s.scale.is_finite() && s.scale > 0.0)) {
+                    bail!("every placement needs finite numbers and a size above zero");
+                }
+                let key = match &component {
+                    Value::String(s) => s.clone(),
+                    other => other.to_string(),
+                };
+                let Some(def) = m.find_definition(&key) else { bail!("no component {key}") };
+                let list: Vec<_> = spots.iter().map(|s| (v3(s.at), s.up.map(v3), s.rotate, s.scale)).collect();
+                let ids = m.place_many(def, &list, center)?;
+                json!({"placed": ids.len(), "instances": ids})
             }
             Command::ComponentFaceMe { id, on } => {
                 let def = m.instances.get(&id).map(|i| i.def).unwrap_or(id);

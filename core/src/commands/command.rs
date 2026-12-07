@@ -337,6 +337,15 @@ pub enum Command {
         #[serde(default)]
         tilt: f64,
     },
+    /// Many placements of one component at once (the Scatter plugin), at most 5000: each spot is `{at, up?, rotate?,
+    /// scale?}`: a point, the way its blue axis points (a surface normal; straight up if left out), a turn about that
+    /// in degrees, and a size factor. With `center`, each sits by the middle of its footprint.
+    PlaceMany {
+        component: Value,
+        spots: Vec<PlaceSpot>,
+        #[serde(default)]
+        center: bool,
+    },
     /// The points of a chain of connected edges, in order (an arc or a curve is many short edges), and whether the
     /// chain comes back to its start.
     PathPoints { path: Vec<Id> },
@@ -2662,4 +2671,16 @@ fn opt_opt<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Resul
 
 fn curve_samples() -> usize {
     200
+}
+
+/// One placement in `place_many`.
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct PlaceSpot {
+    pub at: [f64; 3],
+    #[serde(default)]
+    pub up: Option<[f64; 3]>,
+    #[serde(default)]
+    pub rotate: f64,
+    #[serde(default = "one_f")]
+    pub scale: f64,
 }

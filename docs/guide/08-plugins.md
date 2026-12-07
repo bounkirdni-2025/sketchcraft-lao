@@ -9,7 +9,7 @@ Two plugins come with the app (Cut list and Map region). The rest are free
 downloads: **File › Plugins ▸ Get more plugins…** opens
 [trysketchcraft.com/plugins](https://trysketchcraft.com/plugins/) in your browser;
 download one, then **Manage plugins… › Install from file…**. Trace a GIF, Shelf unit,
-Stud wall and Copy along a path are downloads, described below. A downloaded plugin may come with a
+Stud wall, Copy along a path and Scatter are downloads, described below. A downloaded plugin may come with a
 sample file of its own (Trace a GIF has a dancing bird).
 
 ## The plugins
@@ -35,6 +35,15 @@ sample file of its own (Trace a GIF has a dancing bird).
   instances of the same component, grouped together, in one Undo. A group you pick is made into a
   component first, and **Remove the original** takes the one you picked away. **Copy along a path:
   sample fence** draws a post and a curve to try it on.
+- **Scatter** (a download): click a component (a tree, a rock, a tuft of grass; Shift-click more to mix them) and then the
+  faces or terrain group to scatter them over, and choose **File › Plugins › Scatter…**. Place **a number** or **a number
+  per square metre**, with a **seed** (the same seed gives the same layout), a **minimum spacing**, a size range, random
+  turning, and **Lean to follow the surface** for slopes. **Keep out** a material or a tag (a path, the house footprint),
+  and skip walls and undersides with **Only faces that look up**. A second form tells you how many will be placed (and how
+  many didn't fit the spacing) before anything is built; there is a cap of 5000 in one go. They come out as instances of
+  your components, in one group, and one Undo takes them all away. It works on flat faces and on terrain made from
+  contours. **Scatter: sample hill** draws a hill, a tree and a painted path to try it on.
+
 - **Map region:** a real place from OpenStreetMap. Drag the map so the square
   sits over the place you want (or paste a latitude and longitude from any map
   app), size the square (50 m to 1 km) and pick what to bring in: buildings pushed up to their height

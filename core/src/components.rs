@@ -383,7 +383,7 @@ impl Model {
     }
 
     /// The tag of a group, or of the nearest group around it that has one.
-    fn group_tag(&self, mut g: Option<Id>) -> Option<String> {
+    pub(crate) fn group_tag(&self, mut g: Option<Id>) -> Option<String> {
         for _ in 0..crate::nesting::MAX_NEST {
             let grp = self.groups.get(&g?)?;
             if grp.tag.is_some() {
@@ -604,6 +604,34 @@ impl Model {
         let id = self.new_id();
         self.instances.insert(id, Instance { parent: self.active_group, def, name, transform: t, tag: None, hidden: false, attrs: Default::default() });
         Ok(id)
+    }
+
+    /// Many placements of one component in one go (the Scatter plugin): each spot has a point, an optional `up`
+    /// (the way the component's blue axis points: a surface normal), a turn about that up in degrees, and a scale.
+    /// With `center` each sits by the middle of its footprint, as in `place_at`. Returns the new placements.
+    pub fn place_many(&mut self, def: Id, spots: &[(DVec3, Option<DVec3>, f64, f64)], center: bool) -> Result<Vec<Id>> {
+        let d = self.definitions.get(&def).ok_or_else(|| anyhow!("no component {def}"))?;
+        let name = d.name.clone();
+        let mid = if center {
+            d.model.bounds().map(|(lo, hi)| DVec3::new((lo.x + hi.x) / 2.0, (lo.y + hi.y) / 2.0, lo.z))
+        } else {
+            None
+        };
+        let mut out = Vec::with_capacity(spots.len());
+        for &(at, up, rotate_deg, scale) in spots {
+            let mut t = DMat4::from_translation(at);
+            if let Some(u) = up.map(|u| u.normalize_or_zero()).filter(|u| *u != DVec3::ZERO) {
+                t *= DMat4::from_quat(glam::DQuat::from_rotation_arc(DVec3::Z, u));
+            }
+            t *= DMat4::from_rotation_z(rotate_deg.to_radians()) * DMat4::from_scale(DVec3::splat(scale));
+            if let Some(m) = mid {
+                t *= DMat4::from_translation(-m);
+            }
+            let id = self.new_id();
+            self.instances.insert(id, Instance { parent: self.active_group, def, name: name.clone(), transform: t, tag: None, hidden: false, attrs: Default::default() });
+            out.push(id);
+        }
+        Ok(out)
     }
 
     /// Replace an instance with plain geometry (in a new group).
