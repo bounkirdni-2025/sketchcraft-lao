@@ -26,6 +26,16 @@ What changed in each SketchCraft release, newest first. The format follows
   animation: each animated group or component becomes a node (nested ones inside their parent) with translation,
   rotation and scale tracks, one sample per frame, and hidden is a scale of zero; a model with no keys exports exactly
   as before. A group animated inside another animated group now moves first and is then carried by the outer one. Refs #412.
+- **Scatter (a plugin download).** Select a component (or several, to mix them) and the faces or terrain group to scatter
+  them over, then **File › Plugins › Scatter…** places them at random spots on it: a number, or a number per square metre,
+  with a seed (the same seed always gives the same layout), a minimum spacing, a size range, a random turn about up, and
+  an option to lean with the surface or stay upright. Faces with a chosen material, or in groups on a chosen tag, can be
+  kept out, and so can walls and undersides. A second form tells you how many will be placed, and how many didn't fit the
+  spacing, before anything is built; one run is capped at 5000. It works on flat faces and on terrain made from
+  contours; the copies are instances of your components, in one group, and one Undo takes them all away. **Scatter:
+  sample hill** draws a hill, a tree and a painted path to try it on. For plugins, the engine gains `place_many` (many
+  placements of one component in one go, each with a point, an up direction, a turn and a size) and `faces` reports each
+  face's tag; the plugin needs SketchCraft 0.3.17. Refs #485.
 
 ## [0.3.16] - 2026-12-04
 

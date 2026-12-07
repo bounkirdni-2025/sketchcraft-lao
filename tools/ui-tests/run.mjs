@@ -72,6 +72,7 @@ const SUITES = [
   ['flipbook', 'tools/ui-tests/flipbook.mjs', 300],
   ['copy-along-path', 'tools/ui-tests/copy-along-path.mjs', 300],
   ['animation', 'tools/ui-tests/animation.mjs', 300],
+  ['scatter', 'tools/ui-tests/scatter.mjs', 300],
   ['feel-designer', 'tools/ui-tests/feel-designer.mjs', 300],
   ['feel-previz', 'tools/ui-tests/feel-previz.mjs', 300],
   ['feel-drafter', 'tools/ui-tests/feel-drafter.mjs', 300],
