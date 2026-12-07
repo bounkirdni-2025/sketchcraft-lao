@@ -1469,6 +1469,8 @@ export default function Viewport(props: Props) {
           const ls = new LineSegments2(lg, m);
           if (b.dash.length > 0) ls.computeLineDistances();
           ls.userData.pen = true;
+          // a wide line is a mesh of quads: AO's depth pass would draw its bare quad at the origin, a black square (#514)
+          skipAO(ls);
           T.model.add(ls);
         }
       }
@@ -1547,6 +1549,8 @@ export default function Viewport(props: Props) {
           const ls = new LineSegments2(lg, lm);
           ls.userData.sectionOutline = ol.tag;
           ls.userData.pen = true;
+          // a wide line is a mesh of quads: AO's depth pass would draw its bare quad at the origin, a black square (#514)
+          skipAO(ls);
           T2.model.add(ls);
         }
         const lift2 = plane.normal.clone().multiplyScalar(0.002);
