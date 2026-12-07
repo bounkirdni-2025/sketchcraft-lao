@@ -6,6 +6,13 @@ What changed in each SketchCraft release, newest first. The format follows
 
 ## [Unreleased]
 
+### Added
+- **Object animation in the engine (the start of the animation timeline plugin).** Groups and components can carry keyframes
+  on position, rotation, scale and visibility, each key with its own curve (linear, stepped, auto spline or flat) and
+  easing. The keys are saved in the model file (a file without them is unchanged, and older files open as before) and are
+  changes on top of the model: working out a pose never edits it. New commands `anim_key`, `anim_clear`, `anim_range`,
+  `anim_info` and `anim_eval` (a time in, poses out) work for plugins and the AI/MCP. The dope sheet comes next. Refs #412.
+
 ## [0.3.16] - 2026-12-04
 
 Your language: the app speaks seven more languages (Bahasa Indonesia, Nederlands, ไทย, Tiếng Việt, 한국어, Polski and
