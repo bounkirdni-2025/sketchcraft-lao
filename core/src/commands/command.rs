@@ -1536,6 +1536,74 @@ pub enum Command {
         #[serde(default = "anim_fps")]
         fps: f64,
     },
+    /// Put keys on groups and components (object animation, see `anim`). At `time` seconds (or `frame`, at the
+    /// animation's fps) each of `ids` gets a key on every channel in `channels`, whose value is the one given
+    /// (`position`, `rotation` in degrees, `scale` as a number or three, `visible`, or `values` by channel name:
+    /// px py pz rx ry rz sx sy sz vis), else what the animation already has there. No values and no channels keys
+    /// everything as it is now (Set Key). Values are changes on top of the model; the model itself isn't moved.
+    /// `interp` (linear, stepped, auto, flat) and `ease` (none, in, out, in_out) shape the curve leaving the key.
+    AnimKey {
+        ids: Vec<Id>,
+        #[serde(default)]
+        time: Option<f64>,
+        #[serde(default)]
+        frame: Option<f64>,
+        #[serde(default)]
+        channels: Option<Vec<String>>,
+        #[serde(default)]
+        position: Option<[f64; 3]>,
+        #[serde(default)]
+        rotation: Option<[f64; 3]>,
+        #[serde(default)]
+        scale: Option<Value>,
+        #[serde(default)]
+        visible: Option<bool>,
+        #[serde(default)]
+        values: Option<std::collections::BTreeMap<String, f64>>,
+        #[serde(default)]
+        interp: Option<crate::anim::Interp>,
+        #[serde(default)]
+        ease: Option<crate::anim::Ease>,
+    },
+    /// Remove keys: of `ids` (or `all: true` for every object), only on `channels` and only the key at `time`/`frame`
+    /// when given. A track left with no keys goes.
+    AnimClear {
+        #[serde(default)]
+        ids: Option<Vec<Id>>,
+        #[serde(default)]
+        all: bool,
+        #[serde(default)]
+        channels: Option<Vec<String>>,
+        #[serde(default)]
+        time: Option<f64>,
+        #[serde(default)]
+        frame: Option<f64>,
+    },
+    /// The playback settings: `fps`, and the range played (`start`, `end` in seconds; null puts it back to the first
+    /// and last key).
+    AnimRange {
+        #[serde(default)]
+        fps: Option<f64>,
+        #[serde(default, deserialize_with = "opt_opt")]
+        start: Option<Option<f64>>,
+        #[serde(default, deserialize_with = "opt_opt")]
+        end: Option<Option<f64>>,
+    },
+    /// Read-only: the animation: fps, range, and each animated object's keys by channel.
+    AnimInfo {
+        #[serde(default)]
+        ids: Option<Vec<Id>>,
+    },
+    /// Read-only: where the animated objects are at `time` seconds (or `frame`): position, rotation (degrees), scale,
+    /// visible, and the change as a 4 x 4 matrix. Moves nothing.
+    AnimEval {
+        #[serde(default)]
+        time: Option<f64>,
+        #[serde(default)]
+        frame: Option<f64>,
+        #[serde(default)]
+        ids: Option<Vec<Id>>,
+    },
     /// The app's rendered frames for a video: one PNG/JPEG data URL each...
     VideoFrame { session: String, index: usize, data: String },
     /// ...then encode them (ffmpeg) to `path` (.mp4 / .mov) and clean up.
@@ -2553,4 +2621,9 @@ fn bl_sun() -> f32 {
 
 fn bl_sky() -> f32 {
     0.15
+}
+
+/// `"start": null` (put back) is told apart from no `start` at all (leave alone).
+fn opt_opt<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<Option<T>>, D::Error> {
+    Option::<T>::deserialize(d).map(Some)
 }

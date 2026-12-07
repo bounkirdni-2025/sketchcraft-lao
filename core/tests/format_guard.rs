@@ -43,6 +43,7 @@ fn full_model() -> Engine {
     v["photo_guides"] = json!([1]);
     v["cages"] = json!({"77": {"points": [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]], "faces": [[0, 1, 2]], "levels": 1}});
     v["timeline"] = json!({"clips": [{"name": "Tour", "seconds": 4.0, "kind": "scenes", "views": ["Front"], "hold": 1.0}]});
+    v["anim"] = json!({"tracks": {inst.to_string(): {"channels": {"px": [{"t": 0.0, "v": 1.0, "interp": "linear"}, {"t": 2.0, "v": 3.0, "interp": "auto", "ease": "in_out"}]}}}, "fps": 30.0, "start": 0.0, "end": 2.0});
     v["classes"] = json!({inst.to_string(): "IfcWall"});
     v["location"] = json!({"lat": 30.27, "lon": -97.74, "elevation": 149.0});
     v["clouds"] = json!({"88": {"name": "Scan", "points": "AACAPwAAAEAAAEBA", "colors": "", "hidden": false, "version": 1}});
