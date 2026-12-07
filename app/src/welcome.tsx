@@ -9,6 +9,7 @@ import { EXAMPLES, type ExampleData, STARTER_KEYS, TEMPLATES } from "./templates
 import type { RecentFile } from "./recent";
 import type { Styles } from "./viewport/types";
 import { UNIT_OPTIONS, type Units } from "./units";
+import type { BrowserCopy } from "./autosave";
 
 const KEY = "sketchcraft.welcome";
 
@@ -126,6 +127,9 @@ const ago = (t: (id: string) => string, at: number, now = Date.now()) => {
 
 export function Welcome({
   recent,
+  copy,
+  onCopy,
+  onForgetCopy,
   onStart,
   onStarter,
   onExample,
@@ -135,6 +139,10 @@ export function Welcome({
   onClose,
 }: {
   recent: RecentFile[];
+  /** the browser's autosaved model from the last visit (#521), to offer back */
+  copy?: BrowserCopy | null;
+  onCopy?: (c: BrowserCopy) => void;
+  onForgetCopy?: () => void;
   onStart: (s: Start) => void;
   onStarter: (lines: string[]) => void;
   onExample: (name: string, data: ExampleData) => void;
@@ -189,6 +197,20 @@ export function Welcome({
             {t("cut.close")}
           </button>
         </div>
+        {copy && (
+          <div className="welcome-copy" role="group" aria-label={t("autosave.found")}>
+            <div>
+              <b>{t("autosave.found")}</b>
+              <span className="muted small">{t("autosave.foundNote").replace("{when}", () => new Date(copy.at).toLocaleString())}</span>
+            </div>
+            <button className="btn small primary" onClick={() => onCopy?.(copy)} data-testid="restore-copy">
+              {t("autosave.restore")}
+            </button>
+            <button className="btn small ghost" onClick={onForgetCopy}>
+              {t("autosave.forget")}
+            </button>
+          </div>
+        )}
         <label className="welcome-units" title={t("welcome.unitsTip")}>
           <span className="muted small">{t("welcome.units")}</span>
           <select className="units-select" value={startUnits} onChange={(e) => pickUnits(e.target.value as Units | "")} data-testid="start-units">
