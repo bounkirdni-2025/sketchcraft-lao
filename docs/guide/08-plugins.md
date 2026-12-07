@@ -9,7 +9,7 @@ Two plugins come with the app (Cut list and Map region). The rest are free
 downloads: **File › Plugins ▸ Get more plugins…** opens
 [trysketchcraft.com/plugins](https://trysketchcraft.com/plugins/) in your browser;
 download one, then **Manage plugins… › Install from file…**. Trace a GIF, Shelf unit,
-Stud wall, Copy along a path, Scatter and Blueprint trace are downloads, described below. A downloaded plugin may come with a
+Stud wall, Copy along a path, Scatter, Blueprint trace and Edges to tubes are downloads, described below. A downloaded plugin may come with a
 sample file of its own (Trace a GIF has a dancing bird).
 
 ## The plugins
@@ -43,6 +43,14 @@ sample file of its own (Trace a GIF has a dancing bird).
   many didn't fit the spacing) before anything is built; there is a cap of 5000 in one go. They come out as instances of
   your components, in one group, and one Undo takes them all away. It works on flat faces and on terrain made from
   contours. **Scatter: sample hill** draws a hill, a tree and a painted path to try it on.
+- **Edges to tubes** (a download): select edges, an arc or a curve (a stair rail path will do) and choose **File › Plugins ›
+  Edges to tubes…** to get a solid tube along each run. Pick **Round** (a diameter, and how many sides around) or **Square**
+  (a width and a height; the width lies level where the run is level). **Mitred (joined)** corners carry one tube through the
+  bends; **Separate pieces** makes a tube for every edge. The ends can be **Capped**, **Open** (a hollow shell, not a solid) or
+  **Rounded** (round tubes). **Each run in its own group** keeps the runs apart; **All in one group** puts them in a group
+  called Tubes. **Remove the original edges** takes the lines away. A bend sharper than 135 degrees ends the tube there and
+  starts another. There is a cap of 500 edges in a run and 1500 in one go. One Undo takes it all away. **Edges to tubes:
+  sample rail** draws a bent run, an arc and a stair rail path to try it on.
 - **Blueprint trace** (a download): turn a floor-plan picture into a model. Choose **File › Plugins › Blueprint trace…**,
   pick a PNG or JPEG (a clean export or a scan; **Use the sample** is a small house with its top dimension, 9.76 m, to
   try it on), and the plan is laid flat on the ground. Click the two ends of a length you know (a dimension string, a
