@@ -2165,7 +2165,7 @@ function ModelingApp() {
         )}
         <UpdateCard />
         <PluginsMovedNotice />
-        {scene && showTimeline && <TimelinePanel scene={scene} run={run} api={api} setTool={chooseTool} onToast={say} onClose={() => setShowTimeline(false)} />}
+        {scene && showTimeline && <TimelinePanel scene={scene} run={run} api={api} setTool={chooseTool} onToast={say} onClose={() => setShowTimeline(false)} sel={sel} refresh={refresh} animPlugin={livePlugins.some((p) => p.id === "animation-timeline")} />}
         {showWelcome && (
           <Welcome
             recent={recentFiles()}

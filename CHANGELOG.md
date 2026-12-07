@@ -11,7 +11,14 @@ What changed in each SketchCraft release, newest first. The format follows
   on position, rotation, scale and visibility, each key with its own curve (linear, stepped, auto spline or flat) and
   easing. The keys are saved in the model file (a file without them is unchanged, and older files open as before) and are
   changes on top of the model: working out a pose never edits it. New commands `anim_key`, `anim_clear`, `anim_range`,
-  `anim_info` and `anim_eval` (a time in, poses out) work for plugins and the AI/MCP. The dope sheet comes next. Refs #412.
+  `anim_info` and `anim_eval` (a time in, poses out) work for plugins and the AI/MCP. Refs #412.
+- **Animation timeline (a plugin download): the dope sheet.** Inside the Previz timeline (File > Timeline…): a time ruler and
+  playhead, play, stop and loop, the frame rate and range, and one row per animated group or component with its keys.
+  Pick groups or components and press **S** (or Set key) to key them at the playhead; type a value to key one channel;
+  drag a key to another frame; change a key's curve and easing. Scrubbing and playing show the in-between poses without
+  editing the model or adding undo steps (the new `anim_show` command), and Stop puts it back. The dope sheet shows when
+  the plugin is installed, or when a model already has keys. The plugin adds **Set key…** (a form) and **Clear keys**, and
+  needs SketchCraft 0.3.17. Refs #412.
 
 ## [0.3.16] - 2026-12-04
 

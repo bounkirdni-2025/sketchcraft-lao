@@ -35,7 +35,6 @@ import {
 type Run = (cmd: Record<string, unknown>) => Promise<Reply>;
 type Picked = { id: string; ch: ChannelId | null; t: number };
 
-const num = (v: unknown, d = 0) => (typeof v === "number" && isFinite(v) ? v : d);
 /** a number as it is shown in a box: no long tails */
 const show3 = (v: number) => String(Math.round(v * 1000) / 1000);
 
@@ -203,6 +202,9 @@ export function DopeSheet({ scene, run, refresh, sel, onToast }: { scene: Scene;
   useEffect(() => {
     if (!one) return;
     let live = true;
+    // what was typed belongs to the last time and object: let go of it now, not when the answer comes (a late answer
+    // must not wipe what is being typed)
+    setTyped({});
     void exec({ cmd: "anim_eval", time: snap(time, fps), ids: [Number(one)] }).then((r) => {
       if (!live || !r.ok) return;
       const p = (r.poses as { position: number[]; rotation: number[]; scale: number[]; visible: boolean }[])[0];
@@ -210,7 +212,6 @@ export function DopeSheet({ scene, run, refresh, sel, onToast }: { scene: Scene;
         ? { px: p.position[0], py: p.position[1], pz: p.position[2], rx: p.rotation[0], ry: p.rotation[1], rz: p.rotation[2], sx: p.scale[0], sy: p.scale[1], sz: p.scale[2], vis: p.visible ? 1 : 0 }
         : Object.fromEntries(CHANNELS.map((c) => [c, rest(c)]));
       setVals(v as Record<ChannelId, number>);
-      setTyped({});
     });
     return () => {
       live = false;
@@ -462,5 +463,3 @@ function KeyDot({
     />
   );
 }
-
-export { num as _num };
