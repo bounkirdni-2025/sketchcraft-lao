@@ -2804,6 +2804,8 @@ export default {
   "snap.fromPoint": "Dari titik",
   "snap.fromPoints": "Dari titik-titik",
   "snap.onEdge": "Di tepi",
+  "snap.parallel": "Sejajar tepi",
+  "snap.extension": "Perpanjangan tepi",
   "snap.onGuide": "Di pemandu",
   "snap.onFace": "Di permukaan",
   "snap.onGround": "Di tanah",

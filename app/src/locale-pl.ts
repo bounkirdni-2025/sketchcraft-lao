@@ -2804,6 +2804,8 @@ export default {
   "snap.fromPoint": "Od punktu",
   "snap.fromPoints": "Od punktów",
   "snap.onEdge": "Na krawędzi",
+  "snap.parallel": "Równolegle do krawędzi",
+  "snap.extension": "Przedłużenie krawędzi",
   "snap.onGuide": "Na prowadnicy",
   "snap.onFace": "Na ścianie",
   "snap.onGround": "Na gruncie",

@@ -109,6 +109,9 @@ interface MoveArgs<K extends Op["t"]> {
   lock: Axis | null;
 }
 
+/** Parallel to Edge and Edge Extension (#520): magenta, as in SketchUp */
+const PARALLEL_COLOR = 0xd23fd2;
+
 export default function Viewport(props: Props) {
   const { language } = useLocale();
   const localeRef = useRef(language);
@@ -2535,6 +2538,8 @@ export default function Viewport(props: Props) {
     st.current.snap = sn;
     if (sn.from) t.current!.preview.add(polyline([sn.from, sn.p], sn.axis != null ? AXIS_COLORS[sn.axis] : 0x8a8ea0, false, true));
     if (sn.from2) t.current!.preview.add(polyline([sn.from2, sn.p], sn.axis2 != null ? AXIS_COLORS[sn.axis2] : 0x8a8ea0, false, true));
+    // the edge a Parallel or Extension snap follows (#520), in magenta like SketchUp's
+    if (sn.ref) t.current!.preview.add(polyline(sn.ref, PARALLEL_COLOR));
     const r = rect();
     const q = sn.p.clone().project(t.current!.camera);
     setHint({ x: (q.x * 0.5 + 0.5) * r.width, y: (-q.y * 0.5 + 0.5) * r.height, label: sn.label, kind: sn.kind });
@@ -2559,7 +2564,7 @@ export default function Viewport(props: Props) {
   }
 
   function axisColor(sn: Snap): number {
-    return sn.kind === "axis" && sn.axis != null ? AXIS_COLORS[sn.axis] : 0x1d1e24;
+    return sn.kind === "axis" && sn.axis != null ? AXIS_COLORS[sn.axis] : sn.kind === "parallel" ? PARALLEL_COLOR : 0x1d1e24;
   }
 
   async function run(cmd: Record<string, unknown>): Promise<Reply> {

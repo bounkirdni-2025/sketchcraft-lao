@@ -2804,6 +2804,8 @@ export default {
   "snap.fromPoint": "Vom Punkt",
   "snap.fromPoints": "Von den Punkten",
   "snap.onEdge": "Auf Kante",
+  "snap.parallel": "Parallel zur Kante",
+  "snap.extension": "Kantenverlängerung",
   "snap.onGuide": "Auf Hilfslinie",
   "snap.onFace": "Auf Fläche",
   "snap.onGround": "Am Boden",

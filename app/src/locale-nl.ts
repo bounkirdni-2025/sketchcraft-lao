@@ -2804,6 +2804,8 @@ export default {
   "snap.fromPoint": "Vanaf punt",
   "snap.fromPoints": "Vanaf punten",
   "snap.onEdge": "Op rand",
+  "snap.parallel": "Evenwijdig aan rand",
+  "snap.extension": "Verlenging van rand",
   "snap.onGuide": "Op hulplijn",
   "snap.onFace": "Op vlak",
   "snap.onGround": "Op grond",

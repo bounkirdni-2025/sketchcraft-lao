@@ -60,3 +60,43 @@ it("keeps points the model still has", () => {
   pruneRecent(E.scene);
   expect(infer(E, over(E.camera, new Vector3(3.5, 0.5, 0))).label).toBe("From Point");
 });
+
+// #520: an edge rested on gives a direction to draw parallel to, and a line to run along past its ends
+const slant: Seg = [2, 2, 0, 4, 3, 0];
+const along = new Vector3(2, 1, 0).normalize();
+const rest = (E: InferEnv) => {
+  // a quarter of the way along: on the edge, away from its ends and middle
+  const sn = infer(E, over(E.camera, new Vector3(2.5, 2.25, 0)));
+  expect(sn.kind).toBe("on-edge");
+};
+
+it("drawing from a point, locks parallel to an edge rested on", () => {
+  const E = env(persp(), [slant]);
+  rest(E);
+  const anchor = new Vector3(5, 0, 0);
+  const sn = infer(E, over(E.camera, anchor.clone().addScaledVector(along, 1.5)), { anchor });
+  expect(sn.kind).toBe("parallel");
+  expect(sn.label).toBe("Parallel to Edge");
+  const d = sn.p.clone().sub(anchor).normalize();
+  expect(Math.abs(d.dot(along))).toBeCloseTo(1, 6);
+  expect(sn.ref?.map((v) => v.toArray())).toEqual([[2, 2, 0], [4, 3, 0]]);
+});
+
+it("runs along an edge's line past its end", () => {
+  const E = env(persp(), [slant]);
+  rest(E);
+  const past = new Vector3(4, 3, 0).addScaledVector(along, 1);
+  const sn = infer(E, over(E.camera, past));
+  expect(sn.kind).toBe("extension");
+  expect(sn.p.distanceTo(past)).toBeLessThan(1e-6);
+  expect(sn.from?.toArray()).toEqual([4, 3, 0]);
+});
+
+it("an erased edge gives neither", () => {
+  const E = env(persp(), [slant]);
+  rest(E);
+  const empty = env(E.camera, []);
+  pruneRecent(empty.scene);
+  const past = new Vector3(4, 3, 0).addScaledVector(along, 1);
+  expect(infer(empty, over(E.camera, past)).kind).toBe("ground");
+});

@@ -2804,6 +2804,8 @@ export default {
   "snap.fromPoint": "기준점에서",
   "snap.fromPoints": "기준점들에서",
   "snap.onEdge": "모서리 위",
+  "snap.parallel": "모서리와 평행",
+  "snap.extension": "모서리 연장",
   "snap.onGuide": "가이드 위",
   "snap.onFace": "면 위",
   "snap.onGround": "지면 위",

@@ -2804,6 +2804,8 @@ export default {
   "snap.fromPoint": "Depuis le point",
   "snap.fromPoints": "Depuis les points",
   "snap.onEdge": "Sur l’arête",
+  "snap.parallel": "Parallèle à l'arête",
+  "snap.extension": "Prolongement de l'arête",
   "snap.onGuide": "Sur le guide",
   "snap.onFace": "Sur la face",
   "snap.onGround": "Sur le sol",

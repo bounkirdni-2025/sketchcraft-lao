@@ -2804,6 +2804,8 @@ export default {
   "snap.fromPoint": "点から",
   "snap.fromPoints": "複数の点から",
   "snap.onEdge": "エッジ上",
+  "snap.parallel": "エッジに平行",
+  "snap.extension": "エッジの延長",
   "snap.onGuide": "ガイド上",
   "snap.onFace": "面上",
   "snap.onGround": "地面上",

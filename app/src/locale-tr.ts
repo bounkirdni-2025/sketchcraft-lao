@@ -2804,6 +2804,8 @@ export default {
   "snap.fromPoint": "Noktadan",
   "snap.fromPoints": "Noktalardan",
   "snap.onEdge": "Kenar Üzerinde",
+  "snap.parallel": "Kenara paralel",
+  "snap.extension": "Kenar uzantısı",
   "snap.onGuide": "Kılavuz Üzerinde",
   "snap.onFace": "Yüzey Üzerinde",
   "snap.onGround": "Zemin Üzerinde",

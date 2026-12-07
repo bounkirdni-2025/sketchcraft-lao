@@ -2804,6 +2804,8 @@ export default {
   "snap.fromPoint": "Từ điểm",
   "snap.fromPoints": "Từ các điểm",
   "snap.onEdge": "Trên cạnh",
+  "snap.parallel": "Song song với cạnh",
+  "snap.extension": "Phần kéo dài của cạnh",
   "snap.onGuide": "Trên đường dẫn hướng",
   "snap.onFace": "Trên mặt",
   "snap.onGround": "Trên mặt đất",

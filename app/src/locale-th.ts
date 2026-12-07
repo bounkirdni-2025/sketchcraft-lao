@@ -2804,6 +2804,8 @@ export default {
   "snap.fromPoint": "จากจุด",
   "snap.fromPoints": "จากหลายจุด",
   "snap.onEdge": "บนขอบ",
+  "snap.parallel": "ขนานกับขอบ",
+  "snap.extension": "ส่วนต่อขยายของขอบ",
   "snap.onGuide": "บนเส้นไกด์",
   "snap.onFace": "บนหน้า",
   "snap.onGround": "บนพื้นดิน",

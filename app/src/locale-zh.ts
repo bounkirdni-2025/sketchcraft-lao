@@ -2804,6 +2804,8 @@ export default {
   "snap.fromPoint": "自该点",
   "snap.fromPoints": "自这些点",
   "snap.onEdge": "在边线上",
+  "snap.parallel": "平行于边",
+  "snap.extension": "边的延长线",
   "snap.onGuide": "在参考线上",
   "snap.onFace": "在面上",
   "snap.onGround": "在地面上",
