@@ -592,7 +592,8 @@ pub fn plan(m: &Model, ids: &[Id], stock: &CutStock) -> Result<Plan> {
         let ms = stock.material(&name);
         let ns = sheets.iter().filter(|s| s.material == name).count();
         let bs: Vec<&BoardOut> = boards.iter().filter(|b| b.material == name).collect();
-        let bf: f64 = bs.iter().map(|b| b.board_feet).sum();
+        // + 0.0: an empty f64 sum is -0.0, which printed as "-0.00" board ft for a sheet-only material (#356)
+        let bf: f64 = bs.iter().map(|b| b.board_feet).sum::<f64>() + 0.0;
         let boards_cost = if ms.board_foot_price > 0.0 { bf * ms.board_foot_price } else { bs.len() as f64 * ms.board_price };
         let cost = r2(ns as f64 * ms.sheet_price + boards_cost);
         let priced = (ns == 0 || ms.sheet_price > 0.0) && (bs.is_empty() || ms.board_foot_price > 0.0 || ms.board_price > 0.0);
@@ -605,6 +606,12 @@ pub fn plan(m: &Model, ids: &[Id], stock: &CutStock) -> Result<Plan> {
 impl Plan {
     fn imperial(&self) -> bool {
         matches!(self.units.as_str(), "ft" | "in")
+    }
+
+    /// After the Total, the materials it leaves out because they have no price: " (no price: Pine)", or "" (#356).
+    pub fn unpriced_note(&self) -> String {
+        let names: Vec<String> = self.by_material.iter().filter(|c| !c.priced).map(|c| Self::name_of(&c.material)).collect();
+        if names.is_empty() { String::new() } else { format!(" (no price: {})", names.join(", ")) }
     }
 
     /// Waste over everything bought, a percent: the stock's area (sheets) and length (boards) that is not a part.
@@ -766,12 +773,13 @@ impl Plan {
             p.items.push(text(MARGIN, y, 3.8, false, &fit(&Self::name_of(&c.material), 3.8, false, 95.0)));
             p.items.push(text(110.0, y, 3.8, false, &c.sheets.to_string()));
             p.items.push(text(140.0, y, 3.8, false, &c.boards.to_string()));
-            p.items.push(text(170.0, y, 3.8, false, &format!("{:.2}", c.board_feet)));
+            // a sheet-only material has no boards, so no board feet: a dash, not 0.00 (#356)
+            p.items.push(text(170.0, y, 3.8, false, &if c.boards == 0 { "–".to_string() } else { format!("{:.2}", c.board_feet) }));
             p.items.push(text(205.0, y, 3.8, false, &if c.priced { format!("{}{:.2}", s.currency, c.cost) } else { "no price".into() }));
             y += 5.5;
         }
         y += 3.0;
-        p.items.push(text(MARGIN, y, 4.5, true, &format!("Total {}{:.2}", s.currency, self.total)));
+        p.items.push(text(MARGIN, y, 4.5, true, &format!("Total {}{:.2}{}", s.currency, self.total, self.unpriced_note())));
         y += 8.0;
         if !self.unplaced.is_empty() {
             p.items.push(text(MARGIN, y, 4.0, true, &format!("{} part{} fit on no stock:", self.unplaced.len(), if self.unplaced.len() == 1 { "" } else { "s" })));
