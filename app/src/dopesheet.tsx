@@ -58,7 +58,7 @@ export function DopeSheetWindow({ scene, run, refresh, sel, onToast, onClose }: 
   const channelName = (c: ChannelId) => chName(c, t);
 
   const exportAnim = async () => {
-    const path = await pickSave(`${t("anim.file")}.gif`, "gif", "GIF");
+    const path = await pickSave(`${t("anim.file")}.mp4`, "mp4", t("anim.export.mp4"), [{ ext: "gif", label: "GIF" }]);
     if (!path) return;
     setBusy(true);
     try {

@@ -90,8 +90,8 @@ function ctxFor(groups: number[], instances: number[], answers: Record<string, u
 }
 
 describe("the plugin", () => {
-  it("has Set key and Clear keys, needs 0.3.17, and Set key has a toolbar icon", () => {
-    expect(manifest.commands.map((c: { id: string }) => c.id)).toEqual(["set-key", "clear-keys"]);
+  it("has Set key, Clear keys and the sample lamp, needs 0.3.17, and Set key has a toolbar icon", () => {
+    expect(manifest.commands.map((c: { id: string }) => c.id)).toEqual(["set-key", "clear-keys", "sample-lamp"]);
     expect(manifest.requires).toBe("0.3.17");
     expect(String(manifest.commands[0].icon)).toContain("<svg");
   });

@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "requires": "0.3.17",
   "author": "SketchCraft",
-  "description": "Keyframe animation for groups and components, in the style of Maya: turns on the dope sheet in the Previz timeline (Window > Timeline), where you set keys with S, scrub and play the in-between poses, and gives you Set Key… and Clear keys here. Playing never edits your model.",
+  "description": "Keyframe animation for groups and components, in the style of Maya: turns on the Animate tab (a time slider, playback and auto key, keyed fields in the Channel Box) and the Graph Editor and Dope Sheet windows. Set keys with S, scrub and play the in-between poses; playing never edits your model. Animation timeline: sample desk lamp draws a desk and a lamp, already keyed, to try it on.",
   "commands": [
     {
       "id": "set-key",
@@ -15,6 +15,11 @@
       "id": "clear-keys",
       "label": "Clear keys",
       "hint": "Remove every key from the picked groups and components"
+    },
+    {
+      "id": "sample-lamp",
+      "label": "Animation timeline: sample desk lamp",
+      "hint": "Draw a desk and a desk lamp that slides, nods and flickers, already keyed, to try the Animate tab on"
     }
   ]
 }
