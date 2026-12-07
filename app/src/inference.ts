@@ -36,6 +36,28 @@ export function forgetRecent() {
   recent.length = 0;
 }
 
+/** Drop remembered points the model no longer has (#516): after an erase, an undo or a new model they were invisible
+ *  things to line up with, so an empty view still had "From Point" snaps. Run when the scene changes. */
+export function pruneRecent(s: Scene) {
+  if (!recent.length) return;
+  const keep = (r: THREE.Vector3) => {
+    const near = (x: number, y: number, z: number) => Math.abs(x - r.x) < 1e-6 && Math.abs(y - r.y) < 1e-6 && Math.abs(z - r.z) < 1e-6;
+    const o = s.axes ? s.axes[0] : [0, 0, 0];
+    if (near(o[0], o[1], o[2])) return true;
+    const e = s.edges;
+    for (let i = 0; i < e.length; i += 6) {
+      if (near(e[i], e[i + 1], e[i + 2]) || near(e[i + 3], e[i + 4], e[i + 5])) return true;
+      if (near((e[i] + e[i + 3]) / 2, (e[i + 1] + e[i + 4]) / 2, (e[i + 2] + e[i + 5]) / 2)) return true;
+    }
+    for (const g of s.guides ?? []) if (!g.dir && near(g.p[0], g.p[1], g.p[2])) return true;
+    if (s.edgeList) for (const c of curveCenters(s)) if (near(c.x, c.y, c.z)) return true;
+    return false;
+  };
+  const still = recent.filter(keep);
+  recent.length = 0;
+  recent.push(...still);
+}
+
 export const AXIS_COLORS = [0xe5484d, 0x30a46c, 0x3e63dd];
 const AXIS_NAMES = ["Red", "Green", "Blue"];
 /** the drawing axes (red, green, blue); the Axes tool turns them */
@@ -248,6 +270,15 @@ export function infer(env: InferEnv, e: { clientX: number; clientY: number }, op
     }
   }
 
+  // what's under the cursor: a point lined up with an earlier one mustn't leave it, or the line tool went up or down off
+  // the ground (or off a face) with nothing there to see (#516). In the sky, anything goes.
+  // (Drawing on from a point that is itself off that surface, lining up at its height is the point, so no rule then.)
+  const ground = new THREE.Plane(up, -env.groundZ);
+  let under = plane ? null : hit?.face ? new THREE.Plane().setFromNormalAndCoplanarPoint(V(hit.face.normal), hit.point) : hit ? null : ray.intersectPlane(ground, new THREE.Vector3()) ? ground : null;
+  if (under && opts.anchor && Math.abs(under.distanceToPoint(opts.anchor)) > 1e-3) under = null;
+  // only along an axis that leaves that surface (blue over the ground): level with a point at some height stays
+  const offUnder = (k: Axis) => !!under && Math.abs(AXES[k].dot(under.normal)) > 0.9;
+
   // in line with two points hovered earlier at once: where their axis lines cross (the middle
   // of a board, from the midpoints of two of its sides). It is a point, so it catches the cursor
   // from as far as a midpoint or a guide point does, further than the single line below.
@@ -261,7 +292,7 @@ export function infer(env: InferEnv, e: { clientX: number; clientY: number }, op
             if (ka === kb) continue;
             const q = crossing(a, AXES[ka], b, AXES[kb]);
             // (a crossing at one of the two points is that point: nothing new to line up with)
-            if (!q || q.distanceTo(a) < 1e-6 || q.distanceTo(b) < 1e-6 || !onPlane(q) || !visible(q)) continue;
+            if (!q || q.distanceTo(a) < 1e-6 || q.distanceTo(b) < 1e-6 || !onPlane(q) || offUnder(ka) || offUnder(kb) || !visible(q)) continue;
             const sc = screen(env, q);
             if (sc.behind) continue;
             const d = Math.hypot(sc.x - mx, sc.y - my);
@@ -312,7 +343,7 @@ export function infer(env: InferEnv, e: { clientX: number; clientY: number }, op
     for (const r of recent) {
       for (const k of [0, 1, 2] as Axis[]) {
         const q = closestOnLine(ray, r, AXES[k]);
-        if (q.distanceTo(r) < 0.05 || !onPlane(q) || !visible(q)) continue;
+        if (q.distanceTo(r) < 0.05 || !onPlane(q) || offUnder(k) || !visible(q)) continue;
         const sc = screen(env, q);
         if (sc.behind) continue;
         const d = Math.hypot(sc.x - mx, sc.y - my);

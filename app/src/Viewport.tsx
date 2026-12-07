@@ -40,7 +40,7 @@ import { guide, type Guide } from "./guide";
 import { Icons } from "./icons";
 import { snapLabel } from "./snaplabel";
 import { pickDimension, pickedDimension, subscribeDimension } from "./dimsel";
-import { AXES, AXIS_COLORS, closestOnLine, infer, rayFrom, setDrawingAxes, V, type Axis, type InferEnv, type Pick, type Snap } from "./inference";
+import { AXES, AXIS_COLORS, closestOnLine, infer, pruneRecent, rayFrom, setDrawingAxes, V, type Axis, type InferEnv, type Pick, type Snap } from "./inference";
 import { combine, EMPTY, selIds, selMode, toggle, type Sel } from "./selection";
 import { formatLength, parseLengths } from "./units";
 import { autoTagColor, ACCENT, BACKGROUNDS, hasSky, skyDome, tintSky } from "./viewport/colors";
@@ -1716,6 +1716,8 @@ export default function Viewport(props: Props) {
       }
     }
     drawOverlay();
+    // points to line up with that this model no longer has go (#516)
+    pruneRecent(sceneNow());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scene]);
 
