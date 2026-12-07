@@ -1,0 +1,420 @@
+@use "variables" as *;
+@use "mixins" as *;
+
+/* ---------- The Channel Box (#412): the right panel in Model and Animate, the way Maya has it.
+   Tabs, then the picked thing's name and its Translate, Rotate, Scale and Visibility fields ---------- */
+
+$key: var(--danger);
+$tween: #e8890c;
+
+.channel-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+
+  .cb-tabs {
+    display: flex;
+    border-bottom: 1px solid var(--line);
+    padding: 0 8px;
+    flex: none;
+
+    button {
+      border: 0;
+      background: none;
+      padding: 11px 10px 9px;
+      font-size: 13px;
+      color: var(--muted);
+      border-bottom: 2px solid transparent;
+      cursor: pointer;
+
+      &.on {
+        color: var(--text);
+        font-weight: 600;
+        border-color: var(--accent);
+      }
+    }
+  }
+
+  .cb-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  .cb-pad {
+    padding: 12px 14px;
+  }
+}
+
+.cb {
+  padding: 12px 14px 8px;
+  position: relative;
+
+  &.cb-empty {
+    text-align: center;
+    padding-top: 36px;
+  }
+
+  .cb-empty-title,
+  &.cb-empty .cb-empty-title {
+    font-weight: 600;
+    font-size: 15px;
+    margin: 0 0 6px;
+  }
+
+  .cb-obj {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 4px;
+  }
+
+  .cb-name {
+    flex: 1;
+    min-width: 0;
+    font: 600 15px var(--font);
+    color: var(--text);
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    padding: 4px 6px;
+    margin-left: -6px;
+    height: auto;
+
+    &:hover:not(:disabled) {
+      border-color: var(--line-strong);
+    }
+
+    &:focus {
+      border-color: var(--accent);
+      outline: none;
+      background: var(--panel);
+    }
+  }
+
+  .cb-kind {
+    font-size: 11px;
+    color: var(--muted);
+    background: var(--bg);
+    border-radius: 5px;
+    padding: 2px 6px;
+    white-space: nowrap;
+  }
+
+  .cb-path {
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 12px;
+    overflow-wrap: anywhere;
+  }
+
+  .cb-sec {
+    font-size: 11px;
+    font-weight: 650;
+    color: var(--muted);
+    letter-spacing: 0.02em;
+    margin: 14px 0 6px;
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+
+    small {
+      font-weight: 500;
+      color: var(--faint);
+      text-align: right;
+    }
+  }
+
+  .cb-row {
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1fr);
+    align-items: center;
+    height: 27px;
+    position: relative;
+
+    label {
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    &.focus .cb-f {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+  }
+
+  .cb-f {
+    height: 23px;
+    border: 1px solid var(--line-strong);
+    border-radius: 6px;
+    padding: 0 8px;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    font-variant-numeric: tabular-nums;
+    background: var(--panel);
+    color: var(--text);
+
+    input {
+      all: unset;
+      flex: 1;
+      width: 0;
+      min-width: 0;
+      text-align: right;
+      height: 100%;
+      font: inherit;
+      font-variant-numeric: tabular-nums;
+      cursor: text;
+    }
+
+    .u {
+      color: var(--faint);
+      margin-left: 4px;
+      font-weight: 400;
+    }
+
+    &:focus-within {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+
+    /* Animate: red on a key at this frame, orange while animated between keys */
+    &.key {
+      background: color-mix(in srgb, #{$key} 20%, var(--panel));
+      border-color: color-mix(in srgb, #{$key} 55%, var(--panel));
+      color: $key;
+      font-weight: 600;
+    }
+
+    &.tween {
+      background: color-mix(in srgb, #{$tween} 22%, var(--panel));
+      border-color: color-mix(in srgb, #{$tween} 60%, var(--panel));
+      color: color-mix(in srgb, #{$tween} 75%, var(--text));
+      font-weight: 600;
+    }
+  }
+
+  button.cb-vis {
+    justify-content: flex-end;
+    cursor: pointer;
+    font: inherit;
+  }
+
+  .cb-legend {
+    display: flex;
+    gap: 12px;
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 10px;
+    flex-wrap: wrap;
+
+    i {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      margin-right: 4px;
+      vertical-align: -1px;
+      border: 1px solid var(--line-strong);
+
+      &.key {
+        background: color-mix(in srgb, #{$key} 30%, var(--panel));
+        border-color: color-mix(in srgb, #{$key} 55%, var(--panel));
+      }
+
+      &.tween {
+        background: color-mix(in srgb, #{$tween} 35%, var(--panel));
+        border-color: color-mix(in srgb, #{$tween} 60%, var(--panel));
+      }
+
+      &.none {
+        background: var(--panel);
+      }
+    }
+  }
+
+  .cb-attr {
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1fr);
+    align-items: center;
+    min-height: 28px;
+    gap: 4px;
+
+    .cb-val {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+
+      &.tab {
+        font-variant-numeric: tabular-nums;
+      }
+    }
+
+    .cb-in {
+      flex: 1;
+      min-width: 0;
+      height: 24px;
+      min-height: 24px;
+      border: 1px solid var(--line-strong);
+      border-radius: 6px;
+      padding: 0 6px;
+      background: var(--panel);
+      color: var(--text);
+      font-size: 13px;
+
+      &.static {
+        display: inline-flex;
+        align-items: center;
+        color: var(--muted);
+      }
+    }
+  }
+
+  .cb-sw {
+    width: 18px;
+    height: 18px;
+    flex: none;
+    border-radius: 5px;
+    border: 1px solid rgba(0, 0, 0, 0.12);
+    background: var(--bg);
+  }
+
+  .cb-foot {
+    margin: 14px -14px -8px;
+    border-top: 1px solid var(--line);
+    padding: 9px 14px;
+    font-size: 11.5px;
+    color: var(--muted);
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+
+    span:last-child {
+      white-space: nowrap;
+    }
+  }
+
+  .cb-ctx {
+    position: fixed;
+    z-index: 90;
+    width: 212px;
+    background: var(--panel);
+    border: 1px solid var(--line-strong);
+    border-radius: 10px;
+    box-shadow: var(--shadow);
+    padding: 5px;
+    font-size: 13px;
+
+    hr {
+      border: 0;
+      border-top: 1px solid var(--line);
+      margin: 4px 0;
+    }
+
+    button {
+      display: flex;
+      justify-content: space-between;
+      width: 100%;
+      border: 0;
+      background: none;
+      padding: 6px 10px;
+      border-radius: 6px;
+      text-align: left;
+      color: var(--text);
+      cursor: pointer;
+
+      &:hover:not(:disabled),
+      &:focus-visible {
+        background: var(--accent-soft);
+        color: var(--accent-ink);
+      }
+
+      &:disabled {
+        color: var(--faint);
+        cursor: default;
+      }
+    }
+
+    kbd {
+      font: 11px var(--font);
+      color: var(--faint);
+    }
+  }
+}
+
+/* the toggle switch (Locked, Loop, Auto key) */
+.ts-tog {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  background: none;
+  padding: 0;
+  font-size: 12px;
+  color: var(--text);
+  cursor: pointer;
+
+  i {
+    width: 26px;
+    height: 15px;
+    border-radius: 8px;
+    background: var(--line-strong);
+    position: relative;
+    flex: none;
+
+    &::after {
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: #fff;
+      transition: left 0.12s;
+    }
+  }
+
+  &.on i {
+    background: var(--accent);
+
+    &::after {
+      left: 13px;
+    }
+  }
+
+  &.red.on i {
+    background: var(--danger);
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+}
+
+/* Window > Display settings: the Style, Paint and Document panels, in a sheet */
+.sheet.display-settings {
+  max-height: min(86vh, 720px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+
+  .display-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 4px 0;
+  }
+
+  .sheet-actions {
+    display: flex;
+    justify-content: flex-end;
+    padding-top: 8px;
+    flex: none;
+  }
+}

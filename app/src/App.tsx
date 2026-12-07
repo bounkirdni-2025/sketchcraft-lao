@@ -3,7 +3,15 @@ import { PlaySession, type PlayHud } from "./play/session";
 import { PlayOverlay, PLAY_PLUGIN } from "./play/overlay";
 import { withoutGroups } from "./play/hide";
 import { findMarkers } from "./play/markers";
-import { animRange, hasKeys } from "./anim";
+import { animRange, animShown, hasKeys, snap as snapFrame, toFrame } from "./anim";
+import { AnimDriver } from "./animdriver";
+import { animState, setAnim, useAnimPick } from "./animstore";
+import { KIND_CHANNELS, clipboardKeys, copyKeys, deleteKeysAt, pasteKeys, setKeys, setTangent } from "./animops";
+import { keyedAfter, type Edit } from "./animkey";
+import { TimeSlider } from "./timeslider";
+import { DopeSheetWindow, GraphEditorWindow } from "./dopesheet";
+import { ChannelBox, ChannelPanel, type PanelTab } from "./channelbox";
+import { Sheet, SheetHead } from "./sheet";
 import { Welcome, startWords, welcomeAtStart } from "./welcome";
 import { cleanLabel, cleanText } from "./pluginclean";
 import { glideOn, setGlide as saveGlide } from "./glide";
@@ -84,7 +92,7 @@ import { Toolbar } from "./toolbar";
 import { loadPlugins, PluginFormDialog, PluginResultDialog, PluginsDialog, type Plugin } from "./plugins";
 import { usePlugins } from "./useplugins";
 import { MenuBar, type PluginEntry } from "./menubar";
-import { MENUS } from "./menumodel";
+import { menusFor } from "./menumodel";
 import type { WheelMode } from "./viewport/wheel";
 import { loadPrefs, savePrefs, type MousePrefs } from "./viewport/mouseprefs";
 import { MouseDialog } from "./mousedialog";
@@ -317,6 +325,10 @@ function ModelingApp() {
   const [positionFace, setPositionFace] = useState<number | null>(null);
   const [showRestore, setShowRestore] = useState(false);
   const [showTimeline, setShowTimeline] = useState(false);
+  /** Window > Display settings: Style, Paint and the Document counts, which were the right panel's (#412) */
+  const [showDisplay, setShowDisplay] = useState(false);
+  /** the right panel's tab in Model and Animate */
+  const [cbTab, setCbTab] = useState<PanelTab>("channels");
   const [showLearn, setShowLearn] = useState(false);
   /** the welcome screen: at launch (unless turned off), and from Help › Welcome… */
   const [showWelcome, setShowWelcome] = useState(() => welcomeAtStart());
@@ -907,6 +919,52 @@ function ModelingApp() {
   // Layout: the paper covers the 3D view, which stays loaded (and paused) underneath
   const inLayout = wsId === "layout";
   wsIdRef.current = wsId;
+  // Animate (#412): offered when the Animation timeline plugin is installed and on, or the model has keys (the same rule as the
+  // dope sheet had in the Previz timeline); it stays while it is the workspace you are in
+  const animOn = animShown(scene, livePlugins.some((p) => p.id === "animation-timeline"));
+  const animateWs = wsId === "animate";
+  const shownWorkspaces = WORKSPACES.filter((w) => w.id !== "animate" || animOn || animateWs);
+  const animWindows = useAnimPick((a) => (a.sheet ? 1 : 0) + (a.graph ? 2 : 0));
+  const autoKeyOn = useAnimPick((a) => a.autoKey);
+  // Auto key: a move, turn or stretch of a keyed object sets a key at the playhead instead of editing the model
+  const auto = useRef({ on: false, scene: null as Scene | null });
+  auto.current = { on: animateWs && autoKeyOn, scene };
+  const vpRun = useCallback(
+    async (cmd: Record<string, unknown>): Promise<Reply> => {
+      const A = auto.current;
+      const name = String(cmd.cmd);
+      if (!A.on || !A.scene || !["move", "rotate", "scale"].includes(name) || cmd.copies || !Array.isArray(cmd.ids)) return run(cmd);
+      const all = cmd.ids as number[];
+      const keyed = all.filter((id) => A.scene!.anim?.tracks[String(id)]);
+      if (!keyed.length) return run(cmd);
+      const other = all.filter((id) => !keyed.includes(id));
+      const fps = A.scene.anim?.fps ?? 24;
+      const at = snapFrame(animState().time, fps);
+      const edit: Edit | null =
+        name === "move"
+          ? { cmd: "move", by: cmd.by as [number, number, number] }
+          : name === "rotate"
+            ? { cmd: "rotate", center: cmd.center as [number, number, number], axis: cmd.axis as [number, number, number], angle: Number(cmd.angle) }
+            : { cmd: "scale", center: cmd.center as [number, number, number], factor: Array.isArray(cmd.factor) ? (cmd.factor as [number, number, number]) : ([Number(cmd.factor), Number(cmd.factor), Number(cmd.factor)] as [number, number, number]) };
+      const chans = name === "move" ? KIND_CHANNELS.translate! : [...(name === "rotate" ? KIND_CHANNELS.rotate! : KIND_CHANNELS.scale!), ...KIND_CHANNELS.translate!];
+      const b = await exec({ cmd: "begin_batch" });
+      let n = 0;
+      for (const id of keyed) {
+        const r = await exec({ cmd: "anim_eval", time: at, ids: [id] });
+        const p = (r.poses as { position: number[]; rotation: number[]; scale: number[]; pivot: number[] }[] | undefined)?.[0];
+        if (!r.ok || !p) continue;
+        const v = keyedAfter({ position: p.position as [number, number, number], rotation: p.rotation as [number, number, number], scale: p.scale as [number, number, number], pivot: p.pivot as [number, number, number] }, edit);
+        const values = Object.fromEntries(chans.map((c) => [c, v[c]!]));
+        if ((await exec({ cmd: "anim_key", ids: [id], time: at, values })).ok) n++;
+      }
+      const end = await exec(b.ok && typeof b.batch === "number" ? { cmd: "end_batch", id: b.batch } : { cmd: "end_batch" });
+      if (other.length) await run({ ...cmd, ids: other });
+      await refresh();
+      if (n) say(trRef.current("anim.keyed").replace("{n}", () => String(n)).replace("{f}", () => String(toFrame(at, fps))));
+      return end;
+    },
+    [run, refresh, say],
+  );
   const L = useLayout({ active: inLayout, scene, run, say });
   const openLayout = () => {
     setShowSheets(false);
@@ -1211,7 +1269,7 @@ function ModelingApp() {
       { id: "view.glide", label: tr(glide ? "palette.glideOff" : "palette.glideOn"), hint: hn("menu.camera", "palette.d.glide"), run: () => setGlide(!glide) },
       { id: "view.vertexcolors", label: tr("menu.vertexColors"), hint: hn("menu.view", "palette.d.vertexColors"), run: () => setStyles((s) => ({ ...s, vertexColors: s.vertexColors === false })) },
       toggle("hideRest", tr("palette.hideRest"), "view.hiderest"),
-      ...WORKSPACES.map((w) => ({ id: `ws.${w.id}`, label: tr("keys.cmd.workspace").replace("{name}", () => String(tr(`app.ws.${w.id}.name`))), hint: tr(`app.ws.${w.id}.blurb`), run: () => switchWs(w.id) })),
+      ...shownWorkspaces.map((w) => ({ id: `ws.${w.id}`, label: tr("keys.cmd.workspace").replace("{name}", () => String(tr(`app.ws.${w.id}.name`))), hint: tr(`app.ws.${w.id}.blurb`), run: () => switchWs(w.id) })),
       ...(scene?.views ?? []).map((v) => ({ label: tr("palette.gotoScene").replace("{name}", () => String(v.name)), hint: tr("palette.g.scenes"), run: () => void showView(v) })),
     ];
     // each shows the key it has now
@@ -1239,6 +1297,33 @@ function ModelingApp() {
     showLeft: oneSidebar(layout) ? ws.showLeft || ws.showRight : ws.showLeft,
     showRight: oneSidebar(layout) ? ws.showLeft || ws.showRight : ws.showRight,
     leftTabs: panelTabs(wsId, layout),
+    anim: {
+      on: animateWs,
+      available: animOn || animateWs,
+      autoKey: autoKeyOn,
+      key: (kind) => {
+        const ids = [...sel.groups, ...sel.instances];
+        if (!ids.length) return say(tr("anim.pick"), true);
+        const fps = scene?.anim?.fps ?? 24;
+        const at = snapFrame(animState().time, fps);
+        void setKeys(run, ids, at, fps, KIND_CHANNELS[kind]).then((r) => r.ok && say(tr("anim.keyed").replace("{n}", () => String(ids.length)).replace("{f}", () => String(toFrame(at, fps)))));
+      },
+      toggleAuto: () => setAnim({ autoKey: !animState().autoKey }),
+      deleteKeys: () => void deleteKeysAt(run, [...sel.groups, ...sel.instances], animState().time),
+      copyKeys: () => {
+        const n = copyKeys(scene?.anim, [...sel.groups, ...sel.instances], snapFrame(animState().time, scene?.anim?.fps ?? 24));
+        say(n ? tr("key.copied").replace("{n}", () => String(n)) : tr("key.nothingToCopy"), !n);
+      },
+      pasteKeys: () => {
+        const fps = scene?.anim?.fps ?? 24;
+        void pasteKeys([...sel.groups, ...sel.instances], animState().time, fps).then((n) => (void refresh(), say(tr("anim.keyed").replace("{n}", () => String(n)).replace("{f}", () => String(toFrame(snapFrame(animState().time, fps), fps))))));
+      },
+      canPaste: clipboardKeys() != null,
+      tangent: (i) => {
+        const fps = scene?.anim?.fps ?? 24;
+        void setTangent(scene?.anim, [...sel.groups, ...sel.instances], snapFrame(animState().time, fps), i).then((n) => (void refresh(), say(n ? tr("key.tangentSet").replace("{n}", () => String(n)) : tr("key.noKeysHere"), !n)));
+      },
+    },
     desktop: inTauri,
     textureCraft,
     file: {
@@ -1331,6 +1416,9 @@ function ModelingApp() {
     mesh: (op) => void meshOp(op),
     setLanguage: setPreference,
     open: {
+      graphEditor: () => setAnim({ graph: true }),
+      dopeSheet: () => setAnim({ sheet: true }),
+      displaySettings: () => setShowDisplay(true),
       restore: () => setShowRestore(true),
       render: () => setShowRender("photo"),
       renderBlender: () => setShowRender("blender"),
@@ -1385,7 +1473,7 @@ function ModelingApp() {
   ];
   // Desktop on a Mac: the menus go to the system menu bar
   const nativeMenus = layout === "desktop" && hasNativeMenus();
-  useNativeMenus(nativeMenus, MENUS, menuActions, pluginEntries, tr);
+  useNativeMenus(nativeMenus, menusFor(wsId), menuActions, pluginEntries, tr);
 
   const learnCtx = useLearnCtx(scene, wsId, section, !!styles.byTag, { theme: skin.id, layout, pluginRuns, figure });
   const docName = currentFile ? currentFile.split("/").pop()!.replace(/\.sketchcraft$/, "") : tr("app.untitled");
@@ -1642,30 +1730,55 @@ function ModelingApp() {
   );
   // Arch: the sizes the next wall, room, door, window, stair, roof or column is drawn at (the build tools' own settings)
   const archBuild = (k: Tool) => (scene ? <BuildOptions tool={k} build={build} setBuild={setBuild} units={scene.units || "m"} scene={scene} run={run} compact /> : null);
-  const inspector = (
+  // the animation shelf at the end of the tool bar in Animate (#412)
+  const shelfIcon = (paths: string, color = "#6b5cff") => `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 22 22" fill="none" stroke="${color}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`)}`;
+  const animShelf = [
+    { id: "shelf:key", name: tr("anim.setKey"), icon: shelfIcon('<path d="M11 3l6 8-6 8-6-8z"/>'), run: () => menuActions["key.set"]?.run() },
+    { id: "shelf:auto", name: tr("anim.autoKey"), icon: shelfIcon('<circle cx="11" cy="11" r="5.5" fill="currentColor"/>', autoKeyOn ? "#e5484d" : "#8a8ea0"), run: () => setAnim({ autoKey: !animState().autoKey }) },
+    { id: "shelf:graph", name: tr("win.graph"), icon: shelfIcon('<path d="M3 18c4 0 4-12 8-12s4 12 8 12"/><path d="M3 3v15h16"/>'), run: () => setAnim({ graph: !animState().graph }) },
+    { id: "shelf:dope", name: tr("win.dopesheet"), icon: shelfIcon('<path d="M3 6h16M3 11h16M3 16h16"/><path d="M7 4l2 2-2 2-2-2zM13 9l2 2-2 2-2-2zM9 14l2 2-2 2-2-2z"/>'), run: () => setAnim({ sheet: !animState().sheet }) },
+    { id: "shelf:trail", name: tr("shelf.trail"), icon: shelfIcon('<path d="M3 17c5-1 6-9 9-9s3 6 7 4"/><circle cx="19" cy="12" r="1.5"/>', "#b8bbc7"), run: () => say(tr("shelf.trailOff"), true) },
+    { id: "shelf:play", name: tr("shelf.playMode"), icon: shelfIcon('<path d="M7 4l11 7-11 7z"/>'), run: () => (livePlugins.some((p) => p.id === PLAY_PLUGIN) ? startPlayRef.current() : say(tr("shelf.playOff"), true)) },
+  ];
+  // the Model panel's pieces (position, size, turn and flip typed; the modeling actions; paint; layers): the Channel Box's Attributes tab
+  // in Model and Animate, and the old panel's body in the layouts that keep it
+  const modelPanelEl = scene && (
+    <ModelPanel
+      scene={scene}
+      sel={sel}
+      run={run}
+      box={selCount > 0 ? api.current?.selectionBox(sel) ?? null : null}
+      header={<EntityInfo scene={scene} sel={sel} run={run} modeling />}
+      actions={arrangeButtons}
+      paint={
+        <>
+          {paintSwatches}
+          {texturesPanel}
+        </>
+      }
+      layers={<Tags scene={scene} sel={sel} run={run} byTag={!!styles.byTag} setByTag={(on) => setStyles((s) => ({ ...s, byTag: on }))} />}
+      component={<ComponentSettings scene={scene} sel={sel} run={run} help={false} />}
+    />
+  );
+  // Model and Animate: the right panel is the Channel Box (#412). The Classic tray and the Web layout keep the panels they had.
+  const channelBoxOn = !!scene && !inLayout && layout !== "web" && layout !== "side" && (wsId === "animate" || (wsId === "model" && !trayOn));
+  const channelEl = scene && channelBoxOn && (
+    <ChannelPanel
+      tab={cbTab}
+      setTab={setCbTab}
+      attributes={selCount > 0 ? modelPanelEl : <p className="cb-empty-title cb-pad">{tr("cb.selectSomething")}</p>}
+      outliner={outlinerEl}
+    >
+      <ChannelBox scene={scene} sel={sel} run={run} refresh={refresh} api={api} animate={wsId === "animate"} onToast={say} onGraph={() => setAnim({ graph: true })} onDisplay={() => setShowDisplay(true)} />
+    </ChannelPanel>
+  );
+  const oldInspector = (
     <>
         {inLayout && scene && <LayoutInspector page={L.page} viewport={L.viewport} item={L.item} scene={scene} run={run} setViewport={L.setViewport} setItem={L.setItem} />}
         {!inLayout && (
         <>
         {scene && selCount === 0 && dimPicked && <DimensionInfo scene={scene} run={run} />}
-        {scene && wsId === "model" && selCount > 0 && (
-          <ModelPanel
-            scene={scene}
-            sel={sel}
-            run={run}
-            box={api.current?.selectionBox(sel) ?? null}
-            header={<EntityInfo scene={scene} sel={sel} run={run} modeling />}
-            actions={arrangeButtons}
-            paint={
-              <>
-                {paintSwatches}
-                {texturesPanel}
-              </>
-            }
-            layers={<Tags scene={scene} sel={sel} run={run} byTag={!!styles.byTag} setByTag={(on) => setStyles((s) => ({ ...s, byTag: on }))} />}
-            component={<ComponentSettings scene={scene} sel={sel} run={run} help={false} />}
-          />
-        )}
+        {scene && wsId === "model" && selCount > 0 && modelPanelEl}
         {scene && wsId === "design" && (
           <DesignPanel
             picked={selCount}
@@ -1786,6 +1899,9 @@ function ModelingApp() {
         )}
     </>
   );
+  // faces and edges alone (no object picked) keep their Entity Info panel: the Channel Box is for objects
+  const partsOnly = sel.faces.length + sel.edges.length > 0 && sel.groups.length + sel.instances.length === 0;
+  const inspector = channelEl && !partsOnly ? channelEl : oldInspector;
 
   const sidePanel = (
     <aside className="panel left">
@@ -1877,7 +1993,7 @@ function ModelingApp() {
           </div>
           {!nativeMenus && (
             <div className="su-menus">
-              <MenuBar menus={MENUS} actions={menuActions} plugins={pluginEntries} onOpenPlugins={() => void loadPlugins().then(setPlugins, () => {})} />
+              <MenuBar menus={menusFor(wsId)} actions={menuActions} plugins={pluginEntries} onOpenPlugins={() => void loadPlugins().then(setPlugins, () => {})} />
             </div>
           )}
           <input ref={fileRef} type="file" accept=".obj,.skp,.fbx,.dxf" hidden onChange={(e) => e.target.files?.[0] && importFile(e.target.files[0])} />
@@ -1888,7 +2004,7 @@ function ModelingApp() {
             <Logo />
             <span className="brand-name">SketchCraft</span>
             <span className="sep">/</span>
-            <MenuBar menus={MENUS} actions={menuActions} plugins={pluginEntries} onOpenPlugins={() => void loadPlugins().then(setPlugins, () => {})} />
+            <MenuBar menus={menusFor(wsId)} actions={menuActions} plugins={pluginEntries} onOpenPlugins={() => void loadPlugins().then(setPlugins, () => {})} />
             <span className="doc">{docName}</span>
             {linkStatus.on && (
               <button className="linklive" data-state={linkStatus.error ? "error" : linkStatus.busy ? "busy" : "ok"} onClick={() => setShowLiveLink(true)} title={`${baseName(linkStatus.path ?? "")}: ${linkLine(linkStatus, tr, clock)}`}>
@@ -1906,7 +2022,7 @@ function ModelingApp() {
             )}
           </div>
           <div className="ws-switch" role="tablist" aria-label={tr("app.workspace")}>
-            {WORKSPACES.map((w) => (
+            {shownWorkspaces.map((w) => (
               <button key={w.id} role="tab" aria-selected={wsId === w.id} className={wsId === w.id ? "on" : ""} title={tr(`app.ws.${w.id}.blurb`)} onClick={() => switchWs(w.id)}>
                 {tr(`app.ws.${w.id}.name`)}
               </button>
@@ -1990,7 +2106,7 @@ function ModelingApp() {
           setVPaint={setVPaint}
           tpaint={tpaint}
           setTPaint={setTPaint}
-          run={run}
+          run={vpRun}
           onMeasure={(label, value) => setMeasure({ label, value })}
           onContext={(x, y) => setMenu({ x, y })}
           onToast={say}
@@ -2033,7 +2149,7 @@ function ModelingApp() {
                 </button>
               )}
               <select className="su-ws" value={wsId} onChange={(e) => switchWs(e.target.value as typeof wsId)} aria-label={tr("app.workspace")} title={tr("app.workspace")}>
-                {WORKSPACES.map((w) => (
+                {shownWorkspaces.map((w) => (
                   <option key={w.id} value={w.id}>
                     {tr(`app.ws.${w.id}.name`)}
                   </option>
@@ -2074,7 +2190,7 @@ function ModelingApp() {
 
         {!inLayout && (
         <>
-        <Toolbar groups={ws.tools} tool={tool} choose={(id) => chooseTool(id as Tool)} vertical={ws.dock === "left"} oneColumn={layout === "web"} reserve={layout === "desktop" ? 210 : 0} iconStyle={layout === "side" ? "workshop" : "default"} grow={ws.dock === "bottom" ? "up" : "down"} onCustomize={() => setShowWs(true)} extra={pluginButtons}>
+        <Toolbar groups={ws.tools} tool={tool} choose={(id) => chooseTool(id as Tool)} vertical={ws.dock === "left"} oneColumn={layout === "web"} reserve={layout === "desktop" ? 210 : 0} iconStyle={layout === "side" ? "workshop" : "default"} grow={ws.dock === "bottom" ? "up" : "down"} onCustomize={() => setShowWs(true)} extra={animateWs ? [...pluginButtons, ...animShelf] : pluginButtons}>
           <label className="chip" style={{ background: hex(color) }} title={tr("app.paintColor")}>
             <input type="color" value={hex(color)} onChange={(e) => (setColor(unhex(e.target.value)), chooseTool("paint"))} />
           </label>
@@ -2209,7 +2325,28 @@ function ModelingApp() {
         )}
         <UpdateCard />
         <PluginsMovedNotice />
-        {scene && showTimeline && <TimelinePanel scene={scene} run={run} api={api} setTool={chooseTool} onToast={say} onClose={() => setShowTimeline(false)} sel={sel} refresh={refresh} animPlugin={livePlugins.some((p) => p.id === "animation-timeline")} />}
+        {scene && showTimeline && <TimelinePanel scene={scene} run={run} api={api} setTool={chooseTool} onToast={say} onClose={() => setShowTimeline(false)} />}
+        {scene && (animateWs || animWindows > 0) && <AnimDriver scene={scene} run={run} refresh={refresh} sel={sel} onToast={say} keys={animateWs} />}
+        {scene && (animWindows & 1) !== 0 && <DopeSheetWindow scene={scene} run={run} refresh={refresh} sel={sel} onToast={say} onClose={() => setAnim({ sheet: false })} />}
+        {scene && (animWindows & 2) !== 0 && <GraphEditorWindow scene={scene} run={run} refresh={refresh} sel={sel} onToast={say} onClose={() => setAnim({ graph: false })} />}
+        {scene && showDisplay && (
+          <Sheet onClose={() => setShowDisplay(false)} label={tr("win.display")} className="display-settings" width={440}>
+            <SheetHead title={tr("win.display").replace(/…$/, "")} note={tr("display.note")} />
+            <div className="display-body" data-testid="display-settings">
+              {documentSection}
+              <div className="section">
+                <div className="section-title">{tr("uv.mode.paint")}</div>
+                {paintSwatches}
+              </div>
+              {texturesPanel}
+            </div>
+            <div className="sheet-actions">
+              <button className="btn primary" onClick={() => setShowDisplay(false)}>
+                {tr("cut.close")}
+              </button>
+            </div>
+          </Sheet>
+        )}
         {showWelcome && (
           <Welcome
             recent={recentFiles()}
@@ -2435,10 +2572,11 @@ function ModelingApp() {
             }}
           />
         )}
+        {scene && animateWs && <TimeSlider scene={scene} sel={sel} run={run} onToast={say} />}
         {menu && scene && <ContextMenu x={menu.x} y={menu.y} close={() => setMenu(null)} items={contextItems(scene, sel, run, setSel, () => api.current?.fit(), api.current?.sectionPlane(), (id) => api.current?.editCage(id), say, { subdivide: askSubdivide, subdBox: addSubdBox, projectTexture: askProjection, positionTexture: askPosition, simplify: askSimplify }, menuActions, tr)} />}
       </main>
 
-      {!merged && <aside className="panel right">{trayOn && !inLayout ? <ClassicTray panels={trayPanels} open={trayOpen} onToggle={toggleTray} /> : inspector}</aside>}
+      {!merged && <aside className="panel right">{trayOn && !inLayout && !channelBoxOn ? <ClassicTray panels={trayPanels} open={trayOpen} onToggle={toggleTray} /> : inspector}</aside>}
       {layout !== "web" && (
         <>
           {/* the panels' inner edges: drag to make them wider or narrower (#338) */}

@@ -53,6 +53,12 @@ const closeMenu = async (p) => {
 };
 const target = (p) => p.evaluate(() => window.__sketchcraftView.current.controls.target.toArray());
 
+const showDisplay = async (p) => {
+  await p.locator('[role=menubar] > .menubar-item > button[data-menu="window"]').click();
+  await p.getByRole('menuitem', { name: /Display settings/ }).click();
+  await p.locator('.sheet.display-settings').waitFor();
+};
+
 // ---- a fresh page starts in the Classic look ------------------------------------------------------
 {
   const { p, ctx } = await open();
@@ -61,6 +67,8 @@ const target = (p) => p.evaluate(() => window.__sketchcraftView.current.controls
     .waitForFunction(() => window.__sketchcraftView.current?.sky?.visible === true, null, { timeout: 10000 })
     .then(() => true, () => false);
   check(sky === true, 'a fresh page shows the sky and ground');
+  // Style is in Window > Display settings now (the right panel is the Channel Box)
+  await showDisplay(p);
   const bg = await p.locator('.section', { hasText: 'Style' }).locator('select').nth(2).inputValue();
   check(bg === 'sky', `the Background setting reads Sky and ground (${bg})`);
   const prof = await p.getByLabel('Profiles', { exact: true }).isChecked();
@@ -69,10 +77,13 @@ const target = (p) => p.evaluate(() => window.__sketchcraftView.current.controls
   // choosing another preset is remembered across a reload
   await p.locator('.section', { hasText: 'Style' }).locator('select').first().selectOption('Blueprint');
   await wait(300);
+  await p.keyboard.press('Escape');
   await reshow(p);
+  await showDisplay(p);
   const sky2 = await p.evaluate(() => window.__sketchcraftView.current.sky.visible);
   const bg2 = await p.locator('.section', { hasText: 'Style' }).locator('select').nth(2).inputValue();
   check(sky2 === false && bg2 === 'blueprint', `a chosen preset is remembered (${bg2})`);
+  await p.keyboard.press('Escape');
   await ctx.close();
 }
 

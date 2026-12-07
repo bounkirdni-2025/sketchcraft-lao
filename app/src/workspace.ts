@@ -4,7 +4,7 @@
 
 import type { Styles, Tool } from "./Viewport";
 
-export type WorkspaceId = "model" | "arch" | "design" | "previz" | "layout";
+export type WorkspaceId = "model" | "arch" | "design" | "previz" | "animate" | "layout";
 /** where the tool bar sits: floating along the bottom, down the left, or
  * "classic": docked edge to edge above the model, like SketchUp */
 export type Dock = "bottom" | "left" | "classic";
@@ -133,6 +133,17 @@ export const WORKSPACES: Workspace[] = [
     showRight: true,
     dock: "bottom",
     styles: { shadows: true },
+  },
+  {
+    id: "animate",
+    name: "Animate",
+    blurb: "Animating: key groups and components on a Time slider, scrub and play the poses, with a Channel Box that shows what is keyed.",
+    // moving things and the views to see them: the Channel Box and the Time slider do the keying
+    tools: [["select"], ["move", "rotate", "scale"], NAV],
+    leftTab: "outliner",
+    showLeft: false,
+    showRight: true,
+    dock: "classic",
   },
   {
     id: "layout",

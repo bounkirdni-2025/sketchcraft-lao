@@ -10,9 +10,6 @@ import { exec, type CamSpec, type Clip, type Reply, type Scene, type TimelineFra
 import { pickSave } from "./files";
 import type { Tool, ViewportApi } from "./Viewport";
 import { useLocale } from "./locale";
-import { DopeSheet } from "./dopesheet";
-import { animShown } from "./anim";
-import type { Sel } from "./selection";
 
 type Run = (cmd: Record<string, unknown>) => Promise<Reply>;
 
@@ -43,9 +40,6 @@ export function TimelinePanel({
   setTool,
   onToast,
   onClose,
-  sel: pickedObjects,
-  refresh,
-  animPlugin = false,
 }: {
   scene: Scene;
   run: Run;
@@ -53,11 +47,6 @@ export function TimelinePanel({
   setTool: (t: Tool) => void;
   onToast: (t: string, bad?: boolean) => void;
   onClose: () => void;
-  /** what is picked (Set Key keys it) */
-  sel: Sel;
-  refresh: () => Promise<void>;
-  /** the Animation timeline plugin is installed and on (#412) */
-  animPlugin?: boolean;
 }) {
   const { t } = useLocale();
   const clips = useMemo(() => scene.timeline?.clips ?? [], [scene.timeline]);
@@ -379,8 +368,6 @@ export function TimelinePanel({
           <button onClick={() => remove(selected)}>{t("menu.delete")}</button>
         </div>
       )}
-
-      {animShown(scene, animPlugin) && <DopeSheet scene={scene} run={run} refresh={refresh} sel={pickedObjects} onToast={onToast} />}
     </div>
   );
 }
