@@ -1444,6 +1444,30 @@ thread_local! {
     static WORK: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
+thread_local! {
+    /// set while the person imports a file they picked themselves: it may be far bigger (#549), so the size and time
+    /// limits are the person's; an agent's or a plugin's import (and the library's) keeps the tighter ones
+    static PERSON_FILE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether the file being read is one the person picked themselves (see `import_person_file`).
+pub(crate) fn person_file() -> bool {
+    PERSON_FILE.with(|p| p.get())
+}
+
+/// `import` for a file the person picked themselves: the larger limits a big SketchUp model needs (#549).
+pub fn import_person_file(m: &mut Model, d: &[u8], at: DVec3, name: &str) -> Result<ImportSummary> {
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            PERSON_FILE.with(|p| p.set(false));
+        }
+    }
+    PERSON_FILE.with(|p| p.set(true));
+    let _reset = Reset;
+    import(m, d, at, name)
+}
+
 pub(crate) fn out_of_time() -> bool {
     DEADLINE.with(|d| d.get().is_some_and(|t| crate::clock::Instant::now() > t))
 }
@@ -1550,8 +1574,10 @@ pub fn parse(d: &[u8]) -> Result<SkpFile> {
     let newf = major >= 17;
     // a placement carries a 16-byte GUID after its name only from SketchUp 2013 (13) on; 6, 7 and 8 have none (#201)
     let old = major <= 12;
-    // How long the whole read may take, either kind of file: 4 s, plus 4 s per megabyte, never more than 30 s.
-    let allowed = std::time::Duration::from_millis((4000 + (d.len() as u64 * 4000 >> 20)).min(30_000));
+    // How long the whole read may take, either kind of file: 4 s, plus 4 s per megabyte, never more than 30 s, or
+    // 10 minutes for a file the person picked (a 170 MB model can't be read in 30 s, #549).
+    let most = if person_file() { 600_000 } else { 30_000 };
+    let allowed = std::time::Duration::from_millis((4000 + (d.len() as u64 * 4000 >> 20)).min(most));
     let deadline = crate::clock::Instant::now() + allowed;
     DEADLINE.with(|c| c.set(Some(deadline)));
     WORK.with(|w| w.set(0));
