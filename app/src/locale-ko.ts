@@ -1533,6 +1533,7 @@ export default {
   "app.cutHeight": "절단 높이 (높이를 입력하고 Enter)",
   "app.matched": "맞췄습니다. 사진 위에 모델링하세요. 궤도 회전하면 벗어나고, 뷰에서 \"{name}\"을(를) 클릭하면 돌아옵니다.",
   "app.didntWork": "작동하지 않았습니다",
+  "app.working": "작업 중…",
   "app.undid": "{origin}의 변경을 취소했습니다",
   "app.redid": "{origin}의 변경을 다시 실행했습니다",
   "app.cantSave": "모델을 저장할 수 없습니다: {error}",

@@ -1533,6 +1533,7 @@ export default {
   "app.cutHeight": "Altura del corte (escribe una altura, Intro)",
   "app.matched": "Ajustada. Modela sobre la foto; orbita para salir y haz clic en \"{name}\" en Vistas para volver.",
   "app.didntWork": "Eso no funcionó",
+  "app.working": "Trabajando…",
   "app.undid": "Se deshizo un cambio de {origin}",
   "app.redid": "Se rehizo un cambio de {origin}",
   "app.cantSave": "No se pudo guardar tu modelo: {error}",

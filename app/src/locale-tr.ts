@@ -1533,6 +1533,7 @@ export default {
   "app.cutHeight": "Kesim yüksekliği (bir yükseklik yazın, Enter)",
   "app.matched": "Eşleşti. Model fotoğrafın üzerinde; çıkmak için yörüngede döndürün, geri dönmek için Görünümler'de \"{name}\" öğesine tıklayın.",
   "app.didntWork": "Bu işe yaramadı",
+  "app.working": "Çalışıyor…",
   "app.undid": "{origin} tarafından yapılan bir değişiklik geri alındı",
   "app.redid": "{origin} tarafından yapılan bir değişiklik yinelendi",
   "app.cantSave": "Modeliniz kaydedilemedi: {error}",
