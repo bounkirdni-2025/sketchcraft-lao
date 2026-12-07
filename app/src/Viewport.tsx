@@ -4234,26 +4234,57 @@ export default function Viewport(props: Props) {
       L.onMeasure(tl(op.copy ? "menu.copy" : "vp.m.distance"), fmt(op.delta.length()));
       return;
     };
-    const moveRotate = ({ e, L, op }: MoveArgs<"rotate">) => {
-      const q = ray(e).intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(op.n, op.center), new THREE.Vector3());
-      if (!q) return;
+    /** Rotate's start or end point: a snapped point (endpoint, midpoint, on an edge…) laid into the turning plane, or
+     *  where the pointer meets that plane when nothing is near */
+    const rotatePoint = (E: InferEnv, e: { clientX: number; clientY: number }, op: { center: THREE.Vector3; n: THREE.Vector3 }): { p: THREE.Vector3; snap: Snap | null } | null => {
+      const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(op.n, op.center);
+      const sn = infer(E, e, { anchor: op.center });
+      if (sn.kind !== "face" && sn.kind !== "ground" && sn.kind !== "plane") {
+        const p = plane.projectPoint(sn.p, new THREE.Vector3());
+        if (p.distanceTo(op.center) > 1e-4) return { p, snap: sn };
+      }
+      const q = ray(e).intersectPlane(plane, new THREE.Vector3());
+      return q ? { p: q, snap: null } : null;
+    };
+    const moveRotate = ({ e, L, E, op }: MoveArgs<"rotate">) => {
+      // the start and end points snap like any other point (#515), then lie flat in the turning plane
+      const at = rotatePoint(E, e, op);
+      if (!at) return;
+      const q = at.p;
       const [u, v] = basis(op.n);
       const R = Math.max(0.5, q.distanceTo(op.center));
       const ring = Array.from({ length: 48 }, (_, i) => op.center.clone().addScaledVector(u, Math.cos((i / 48) * Math.PI * 2) * R).addScaledVector(v, Math.sin((i / 48) * Math.PI * 2) * R));
       T.preview.add(polyline(ring, 0x3e63dd, true));
+      if (at.snap) showSnap(at.snap);
+      else setHint(null);
       if (!op.ref) {
         T.preview.add(polyline([op.center, q], 0x8a8ea0));
+        setLive([]);
         L.onMeasure(tl("uv.angle"), tl("vp.m.clickStart"));
         return;
       }
       const a0 = op.ref.clone().sub(op.center);
       const a1 = q.clone().sub(op.center);
       let ang = THREE.MathUtils.radToDeg(Math.atan2(a0.clone().cross(a1).dot(op.n), a0.dot(a1)));
+      // free pointing rounds to 15° steps near them; a snapped point means exactly that point's angle
       const s15 = Math.round(ang / 15) * 15;
-      if (Math.abs(ang - s15) < 2.5) ang = s15;
+      if (!at.snap && Math.abs(ang - s15) < 2.5) ang = s15;
       op.angle = ang;
       T.preview.add(polyline([op.center, op.ref], 0x8a8ea0));
       T.preview.add(polyline([op.center, q], ACCENT));
+      // the angle swept, as an arc between the two arms, with its size on a tag where you're looking
+      const r0 = Math.min(a0.length(), a1.length(), R) * 0.4;
+      const from = a0.clone().normalize();
+      const side = op.n.clone().cross(from).normalize();
+      const sweep = THREE.MathUtils.degToRad(ang);
+      const steps = Math.max(2, Math.ceil(Math.abs(ang) / 5));
+      const arc = Array.from({ length: steps + 1 }, (_, i) => {
+        const t2 = (sweep * i) / steps;
+        return op.center.clone().addScaledVector(from, Math.cos(t2) * r0).addScaledVector(side, Math.sin(t2) * r0);
+      });
+      if (r0 > 1e-6) T.preview.add(polyline(arc, ACCENT));
+      const mid = op.center.clone().addScaledVector(from, Math.cos(sweep / 2) * r0 * 1.6).addScaledVector(side, Math.sin(sweep / 2) * r0 * 1.6);
+      setLive([{ p: mid, text: `${ang.toFixed(1)}°` }]);
       const c = op.center;
       if (op.ids.length) ghost(new THREE.Matrix4().makeTranslation(c.x, c.y, c.z).multiply(new THREE.Matrix4().makeRotationAxis(op.n, THREE.MathUtils.degToRad(ang))).multiply(new THREE.Matrix4().makeTranslation(-c.x, -c.y, -c.z)));
       // the protractor: the guide it will lay, long and dashed
@@ -4736,7 +4767,7 @@ export default function Viewport(props: Props) {
     const downProtractor = async ({ e, E, op }: DownArgs) => {
       if (op?.t === "rotate") {
         if (op.ref) return void (await commitRotate());
-        const q = ray(e).intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(op.n, op.center), new THREE.Vector3());
+        const q = rotatePoint(E, e, op)?.p;
         if (q && q.distanceTo(op.center) > 1e-4) op.ref = q;
         return;
       }
@@ -4749,7 +4780,7 @@ export default function Viewport(props: Props) {
       if (op?.t === "scale") return void (await commitScale());
       if (op?.t === "rotate") {
         if (op.ref) return void (await commitRotate());
-        const q = ray(e).intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(op.n, op.center), new THREE.Vector3());
+        const q = rotatePoint(E, e, op)?.p;
         if (q && q.distanceTo(op.center) > 1e-4) op.ref = q;
         return;
       }
