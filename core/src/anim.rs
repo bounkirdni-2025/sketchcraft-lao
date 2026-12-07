@@ -22,6 +22,8 @@ use crate::model::{Id, Model};
 /// Most keys one channel holds, and most animated objects in a model.
 pub const MAX_KEYS: usize = 5000;
 pub const MAX_TRACKS: usize = 5000;
+/// Most frames one animation export renders.
+pub const MAX_EXPORT_FRAMES: usize = 720;
 /// Longest the animation runs: one hour.
 pub const MAX_SECONDS: f64 = 3600.0;
 
@@ -379,6 +381,18 @@ fn channel_value(tr: &Track, ch: Channel, t: f64) -> f64 {
     tr.channels.get(&ch).and_then(|k| value_at(k, t)).unwrap_or(ch.rest())
 }
 
+/// A track's position, rotation (degrees), scale and visibility at `t` seconds.
+fn values_at(tr: &Track, t: f64) -> ([f64; 3], [f64; 3], [f64; 3], bool) {
+    let g = |c| channel_value(tr, c, t);
+    ([g(Channel::Px), g(Channel::Py), g(Channel::Pz)], [g(Channel::Rx), g(Channel::Ry), g(Channel::Rz)], [g(Channel::Sx), g(Channel::Sy), g(Channel::Sz)], g(Channel::Vis) >= 0.5)
+}
+
+/// The values of `keys` read at `n` evenly spaced times from `from` to `to` (the graph editor draws these).
+pub fn sample(keys: &[Key], from: f64, to: f64, n: usize) -> Vec<f64> {
+    let n = n.clamp(2, 2000);
+    (0..n).map(|i| value_at(keys, from + (to - from) * i as f64 / (n - 1) as f64).unwrap_or(0.0)).collect()
+}
+
 /// The poses of the animated objects (all of them, or just `only`) at `t` seconds, for the objects that still exist.
 pub fn eval(m: &Model, t: f64, only: Option<&[Id]>) -> Vec<Pose> {
     let mut out = vec![];
@@ -393,17 +407,14 @@ pub fn eval(m: &Model, t: f64, only: Option<&[Id]>) -> Vec<Pose> {
         } else {
             continue;
         };
-        let g = |c| channel_value(tr, c, t);
-        let position = [g(Channel::Px), g(Channel::Py), g(Channel::Pz)];
-        let rotation = [g(Channel::Rx), g(Channel::Ry), g(Channel::Rz)];
-        let scale = [g(Channel::Sx), g(Channel::Sy), g(Channel::Sz)];
+        let (position, rotation, scale, visible) = values_at(tr, t);
         out.push(Pose {
             id,
             kind,
             position,
             rotation,
             scale,
-            visible: g(Channel::Vis) >= 0.5,
+            visible,
             pivot: pivot.to_array(),
             transform: delta_matrix(position, rotation, scale, pivot).to_cols_array(),
         });
@@ -419,7 +430,8 @@ pub fn posed(m: &Model, t: f64) -> Model {
         return v;
     }
     let poses = eval(m, t, None);
-    // a group inside an animated group goes with it; if both are animated, the outer pose is put on first
+    // a group inside an animated group goes with it, and what is animated inside it moves on its own first: the inner
+    // pose is put on, then the outer carries the result (the way a glTF node tree reads), so the deepest goes first
     let mut by_depth: Vec<&Pose> = poses.iter().collect();
     let depth = |p: &Pose| {
         let mut d = 0;
@@ -433,7 +445,7 @@ pub fn posed(m: &Model, t: f64) -> Model {
         }
         d
     };
-    by_depth.sort_by_key(|p| depth(p));
+    by_depth.sort_by_key(|p| std::cmp::Reverse(depth(p)));
     for p in by_depth {
         let d = p.matrix();
         let identity = d.abs_diff_eq(DMat4::IDENTITY, 1e-12);
@@ -468,6 +480,141 @@ pub fn posed(m: &Model, t: f64) -> Model {
         }
     }
     v
+}
+
+/// An animated object as a glTF node (see `export::write_glb_only`): where it hangs, the point its mesh is made around,
+/// and its local transform at every sampled time, already in glTF's axes (Y up).
+pub struct GlbNode {
+    pub id: Id,
+    pub name: String,
+    /// the animated object this one is inside (the nearest), else it hangs from the scene
+    pub parent: Option<Id>,
+    /// the point (model space, Z up) the node's mesh is made around: its centre
+    pub pivot: DVec3,
+    /// its rest translation, glTF axes, relative to its parent: this pivot minus the parent's
+    pub rest: [f32; 3],
+    /// per sampled time: translation, rotation (a quaternion x y z w), scale
+    pub samples: Vec<([f32; 3], [f32; 4], [f32; 3])>,
+}
+
+pub struct GlbPlan {
+    /// seconds from the start of the range, one per sample
+    pub times: Vec<f32>,
+    /// parents before the objects inside them
+    pub nodes: Vec<GlbNode>,
+}
+
+/// The nearest animated group around `id` (a group or a component), if any.
+pub fn animated_parent(m: &Model, id: Id, animated: &BTreeSet<Id>) -> Option<Id> {
+    let mut at = if m.groups.contains_key(&id) { m.groups[&id].parent } else { m.instances.get(&id).and_then(|i| i.parent) };
+    for _ in 0..64 {
+        let g = at?;
+        if animated.contains(&g) {
+            return Some(g);
+        }
+        at = m.groups.get(&g).and_then(|g| g.parent);
+    }
+    None
+}
+
+fn gltf_axes(v: DVec3) -> [f32; 3] {
+    [v.x as f32, v.z as f32, -v.y as f32]
+}
+
+/// Everything a glTF export needs to carry the animation: one node per animated object that exists, with its
+/// transform at each frame of the range (hidden is a scale of zero). None when nothing is animated.
+pub fn glb_plan(m: &Model) -> Option<GlbPlan> {
+    let animated: BTreeSet<Id> = m
+        .anim
+        .tracks
+        .iter()
+        .filter(|(id, t)| t.channels.values().any(|k| !k.is_empty()) && (m.groups.contains_key(id) || m.instances.contains_key(id)))
+        .map(|(id, _)| *id)
+        .collect();
+    if animated.is_empty() {
+        return None;
+    }
+    let fps = m.anim.fps.max(1.0);
+    let (rs, re) = m.anim.range();
+    let n = (((re - rs) * fps).ceil() as usize + 1).clamp(2, 9000);
+    let times: Vec<f32> = (0..n).map(|k| (k as f64 / fps) as f32).collect();
+    let pivot_of = |id: Id| -> DVec3 { if m.groups.contains_key(&id) { centre(m, &members(m, id).corners) } else { m.instances[&id].transform.w_axis.truncate() } };
+    let pivots: std::collections::BTreeMap<Id, DVec3> = animated.iter().map(|&id| (id, pivot_of(id))).collect();
+    // axes: model (x, y, z) is glTF (x, z, -y)
+    let c = DMat3::from_cols(DVec3::new(1.0, 0.0, 0.0), DVec3::new(0.0, 0.0, -1.0), DVec3::new(0.0, 1.0, 0.0));
+    let mut nodes: Vec<GlbNode> = vec![];
+    let mut order: Vec<Id> = animated.iter().copied().collect();
+    // parents first
+    let depth = |id: Id| {
+        let (mut d, mut at) = (0, animated_parent(m, id, &animated));
+        while let Some(p) = at {
+            d += 1;
+            at = animated_parent(m, p, &animated);
+            if d > 64 {
+                break;
+            }
+        }
+        d
+    };
+    order.sort_by_key(|&id| (depth(id), id));
+    for id in order {
+        let tr = &m.anim.tracks[&id];
+        let parent = animated_parent(m, id, &animated);
+        let (c0, p0) = (pivots[&id], parent.map_or(DVec3::ZERO, |p| pivots[&p]));
+        let mut samples = Vec::with_capacity(n);
+        let mut last: Option<[f32; 4]> = None;
+        for k in 0..n {
+            let (pos, rot, scale, visible) = values_at(tr, rs + k as f64 / fps);
+            let r = DMat3::from_euler(EulerRot::ZYX, rot[2].to_radians(), rot[1].to_radians(), rot[0].to_radians());
+            let rg = c * r * c.transpose();
+            let mut q = glam::DQuat::from_mat3(&rg).normalize();
+            // the short way round between samples
+            if let Some(l) = last {
+                if (q.x as f32) * l[0] + (q.y as f32) * l[1] + (q.z as f32) * l[2] + (q.w as f32) * l[3] < 0.0 {
+                    q = -q;
+                }
+            }
+            let quat = [q.x as f32, q.y as f32, q.z as f32, q.w as f32];
+            last = Some(quat);
+            let s = if visible { [scale[0] as f32, scale[2] as f32, scale[1] as f32] } else { [0.0; 3] };
+            samples.push((gltf_axes(DVec3::from(pos) + c0 - p0), quat, s));
+        }
+        let name = m.groups.get(&id).map(|g| g.name.clone()).or_else(|| m.instances.get(&id).map(|i| i.name.clone())).unwrap_or_default();
+        nodes.push(GlbNode { id, name, parent, pivot: c0, rest: gltf_axes(c0 - p0), samples });
+    }
+    Some(GlbPlan { times, nodes })
+}
+
+/// Render the animation (the range, at `fps`) to `path`, a .gif or an .mp4 (which needs ffmpeg): each frame is the model
+/// posed at its time, seen from one camera (the one the opts name, else the one that frames the model at rest). Returns the
+/// number of frames. The model itself is not touched.
+pub fn export(m: &Model, path: &str, fps: Option<f64>, base: &crate::render::RenderOpts) -> Result<usize> {
+    if !m.anim.has_keys() {
+        bail!("there is nothing animated: key a group or a component first");
+    }
+    let ext = std::path::Path::new(path).extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).unwrap_or_default();
+    if ext != "gif" && ext != "mp4" {
+        bail!("an animation goes to a .gif or an .mp4");
+    }
+    let fps = fps.unwrap_or(m.anim.fps).clamp(1.0, 60.0);
+    let (rs, re) = m.anim.range();
+    let n = (((re - rs) * fps).round() as usize + 1).max(2);
+    if n > MAX_EXPORT_FRAMES {
+        bail!("that's {n} frames; the most is {MAX_EXPORT_FRAMES} (shorten the range or lower the frame rate)");
+    }
+    let cam = crate::render::camera_for(m, base);
+    let ms = vec![((1000.0 / fps).round() as u32).max(10); n];
+    crate::flipbook::encode(path, &ext, &ms, |sink| {
+        for k in 0..n {
+            crate::deadline::check()?;
+            let posed = posed(m, rs + k as f64 / fps);
+            // flat figures turn to face this camera, as in a render
+            let turned = posed.facing(DVec3::from(cam.eye));
+            let fixed = crate::render::RenderOpts { camera: Some(cam.clone()), ..base.clone() };
+            sink(k, crate::render::render(turned.as_ref().unwrap_or(&posed), &fixed))?;
+        }
+        Ok(())
+    })
 }
 
 #[cfg(test)]

@@ -167,6 +167,35 @@ impl Engine {
                 self.anim_at = t;
                 json!({"anim_at": t})
             }
+            Command::AnimCurve { id, channels, from, to, samples } => {
+                let a = &self.model.anim;
+                let Some(tr) = a.tracks.get(&id) else { bail!("{id} has no keys") };
+                let (rs, re) = a.range();
+                let (from, to) = (from.unwrap_or(rs), to.unwrap_or(re));
+                if !from.is_finite() || !to.is_finite() || to < from {
+                    bail!("from and to are times in seconds, from first");
+                }
+                let chans: Vec<crate::anim::Channel> = match channels {
+                    Some(names) => {
+                        let mut out = vec![];
+                        for n in &names {
+                            out.extend(crate::anim::Channel::parse(n)?);
+                        }
+                        out
+                    }
+                    None => tr.channels.keys().copied().collect(),
+                };
+                let mut curves = serde_json::Map::new();
+                for c in chans {
+                    if let Some(keys) = tr.channels.get(&c) {
+                        curves.insert(c.name().into(), json!(crate::anim::sample(keys, from, to, samples)));
+                    }
+                }
+                json!({"id": id, "from": from, "to": to, "samples": samples.clamp(2, 2000), "curves": curves})
+            }
+            Command::AnimExport { path, fps, opts } => {
+                json!({"path": path, "frames": crate::anim::export(&self.model, &path, fps, &opts)?})
+            }
             Command::AnimInfo { ids } => {
                 let model = &self.model;
                 let a = &model.anim;

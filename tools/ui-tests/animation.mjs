@@ -166,6 +166,29 @@ check((await p.getByRole('menuitem', { name: /Set key/ }).count()) === 1, 'File 
 await p.keyboard.press('Escape');
 await p.keyboard.press('Escape');
 
+// 7b. the graph editor draws the engine's curve for a channel, its keys can be picked, and the sheet comes back
+await p.getByTestId('anim-graph-toggle').click();
+await p.getByTestId('anim-graph').waitFor({ timeout: 8000 });
+check(await until(async () => (await p.getByTestId('anim-graph-curve').getAttribute('d'))?.startsWith('M')), 'the graph shows a curve');
+const gkeys = await p.getByTestId('anim-graph-key').count();
+check(gkeys >= 1, 'with the channel keys on it', `${gkeys}`);
+await p.getByTestId('anim-graph-key').first().dispatchEvent('pointerdown');
+check(await p.getByTestId('anim-key-inspector').count() === 1, 'picking a graph key opens the key inspector');
+await p.getByTestId('anim-graph-toggle').click();
+await p.getByTestId('anim-sheet').waitFor({ timeout: 8000 });
+check(await p.getByTestId('anim-graph').count() === 0, 'the graph toggles off to the dope sheet');
+
+// 7c. export: the engine renders the posed frames to a GIF; the model stays as it was
+const gif = path.join(path.dirname(process.env.SKETCHCRAFT_DOC), 'anim-story.gif');
+fs.rmSync(gif, { force: true });
+const keysBefore = JSON.stringify((await scene()).anim);
+await p.getByTestId('anim-export').click();
+await p.locator('.ask input').fill(gif);
+await p.locator('.ask .btn').first().click();
+check(await until(() => fs.existsSync(gif) && fs.statSync(gif).size > 100, 30000), 'Export writes a GIF');
+check(fs.existsSync(gif) && fs.readFileSync(gif).subarray(0, 3).toString() === 'GIF', 'and it is a GIF file');
+check(JSON.stringify((await scene()).anim) === keysBefore, 'the keys are as they were');
+
 // 8. close the timeline: nothing stays posed
 await closeTimeline();
 check(await until(async () => (await scene()).anim_at == null), 'closing the timeline leaves the model as it was');

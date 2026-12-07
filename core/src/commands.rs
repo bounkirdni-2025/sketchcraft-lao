@@ -189,6 +189,7 @@ impl Command {
                 | Command::TimelineFrames { .. }
                 | Command::AnimInfo { .. }
                 | Command::AnimShow { .. }
+                | Command::AnimCurve { .. }
                 | Command::AnimEval { .. }
                 | Command::VideoFrame { .. }
                 | Command::VideoFinish { .. }
@@ -1388,7 +1389,7 @@ impl Engine {
             c @ (
                 Command::Animate { .. } | Command::Blueprint { .. } | Command::Levels { .. } |
                 Command::Timeline { .. } | Command::TimelineFrames { .. } | Command::AnimKey { .. } | Command::AnimClear { .. } |
-                Command::AnimRange { .. } | Command::AnimShow { .. } | Command::AnimInfo { .. } | Command::AnimEval { .. } | Command::VideoFrame { .. } |
+                Command::AnimRange { .. } | Command::AnimShow { .. } | Command::AnimCurve { .. } | Command::AnimExport { .. } | Command::AnimInfo { .. } | Command::AnimEval { .. } | Command::VideoFrame { .. } |
                 Command::VideoFinish { .. } | Command::GifFrames { .. } | Command::FlipbookExport { .. }
             ) => self.run_media(c),
             c @ (

@@ -6,6 +6,7 @@
 // panel, or any edit to the model) puts the model back as it was. Like the flipbook bar, this is app code: the Animation
 // timeline plugin turns it on, and a model that already has keys shows it without the plugin.
 
+import { pickSave } from "./files";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { exec, type Reply, type Scene } from "./engine";
 import { useLocale } from "./locale";
@@ -26,6 +27,7 @@ import {
   tickEvery,
   timeAt,
   toFrame,
+  type AnimData,
   type AnimKey,
   type ChannelId,
   type Ease,
@@ -47,6 +49,8 @@ export function DopeSheet({ scene, run, refresh, sel, onToast }: { scene: Scene;
   const [time, setTime] = useState(scene.anim_at ?? rs);
   const [playing, setPlaying] = useState(false);
   const [loop, setLoop] = useState(true);
+  const [graph, setGraph] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [picked, setPicked] = useState<Picked | null>(null);
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const lane = useRef<HTMLDivElement>(null);
@@ -195,6 +199,19 @@ export function DopeSheet({ scene, run, refresh, sel, onToast }: { scene: Scene;
   };
   const dragFrom = useRef<{ x: number; p: Picked } | null>(null);
 
+  // ---- the animation as a picture file: the engine renders every frame of the range, posed (the model is not touched)
+  const exportAnim = async () => {
+    const path = await pickSave(`${t("anim.file")}.gif`, "gif", "GIF");
+    if (!path) return;
+    setBusy(true);
+    try {
+      const r = await run({ cmd: "anim_export", path });
+      if (r.ok) onToast(t("anim.exported").replace("{n}", () => String(r.frames)).replace("{file}", () => String(path.split("/").pop() ?? path)));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   // ---- the picked object's values at the playhead (a channel box): type one and press Enter to key it
   const one = picks.length === 1 ? String(picks[0]) : null;
   const [vals, setVals] = useState<Record<ChannelId, number>>(() => Object.fromEntries(CHANNELS.map((c) => [c, rest(c)])) as Record<ChannelId, number>);
@@ -280,6 +297,12 @@ export function DopeSheet({ scene, run, refresh, sel, onToast }: { scene: Scene;
           <input data-testid="anim-end" className="num" type="number" min={1} step={1} value={toFrame(re, fps)} onChange={(e) => Number(e.target.value) >= 1 && void run({ cmd: "anim_range", end: Number(e.target.value) / fps })} />
         </label>
         <span style={{ flex: 1 }} />
+        <button data-testid="anim-graph-toggle" className={graph ? "on" : ""} aria-pressed={graph} onClick={() => setGraph((g) => !g)} title={t("anim.graph.tip")}>
+          {t("anim.graph")}
+        </button>
+        <button data-testid="anim-export" disabled={busy || ids.length === 0} onClick={() => void exportAnim()} title={t("anim.export.tip")}>
+          {busy ? t("anim.exporting") : t("anim.export")}
+        </button>
         <button data-testid="anim-setkey" className="on" onClick={() => void setKey()} title={t("anim.setKey.tip")}>
           {t("anim.setKey")} (S)
         </button>
@@ -291,7 +314,9 @@ export function DopeSheet({ scene, run, refresh, sel, onToast }: { scene: Scene;
         </div>
       )}
 
-      <div className="ds-body">
+      {graph && <GraphView anim={anim} picked={picked} setPicked={setPicked} pickIds={picks} time={time} span={span} run={run} goto={goto} nameOf={nameOf} />}
+
+      {!graph && <div className="ds-body">
         <div className="ds-labels">
           <div className="ds-corner" />
           {ids.map((id) => (
@@ -334,7 +359,7 @@ export function DopeSheet({ scene, run, refresh, sel, onToast }: { scene: Scene;
           })}
           <div className="ds-head-line" data-testid="anim-playhead" style={{ left: pct(time) }} />
         </div>
-      </div>
+      </div>}
 
       {picked && (
         <div className="ds-inspect" data-testid="anim-key-inspector">
@@ -461,5 +486,82 @@ function KeyDot({
         if (Math.abs(e.clientX - d.x) > 3 && !sameTime(to, t)) void move(p, to);
       }}
     />
+  );
+}
+
+/**
+ * The graph editor: one channel's curve of one object, as the engine works it out (`anim_curve`, so this draws what
+ * the model does and works out nothing itself), with its keys on it. Clicking a key picks it (the inspector below
+ * changes its value, curve and ease); clicking the graph moves the playhead.
+ */
+function GraphView({ anim, picked, setPicked, pickIds, time, span, run, goto, nameOf }: { anim: AnimData | null; picked: Picked | null; setPicked: (p: Picked | null) => void; pickIds: number[]; time: number; span: number; run: Run; goto: (t: number) => void; nameOf: Map<string, string> }) {
+  const { t } = useLocale();
+  const ids = Object.keys(anim?.tracks ?? {});
+  const id = picked?.id ?? ids.find((i) => pickIds.includes(Number(i))) ?? ids[0];
+  const have = id ? CHANNELS.filter((c) => anim?.tracks[id]?.channels[c]?.length) : [];
+  const [chosen, setChosen] = useState<ChannelId | null>(null);
+  const ch = (picked?.ch && have.includes(picked.ch) ? picked.ch : chosen && have.includes(chosen) ? chosen : have[0]) as ChannelId | undefined;
+  const [curve, setCurve] = useState<number[]>([]);
+  const keys = id && ch ? anim?.tracks[id]?.channels[ch] ?? [] : [];
+  const sig = JSON.stringify([id, ch, keys, span]);
+  useEffect(() => {
+    let live = true;
+    if (!id || !ch) return setCurve([]);
+    void run({ cmd: "anim_curve", id: Number(id), channels: [ch], from: 0, to: span, samples: 240 }).then((r) => {
+      if (live && r.ok) setCurve(((r.curves as Record<string, number[]>)[ch] ?? []) as number[]);
+    });
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sig]);
+  const W = 1000;
+  const H = 160;
+  const vs = [...curve, ...keys.map((k) => k.v)];
+  let lo = Math.min(...vs, 0);
+  let hi = Math.max(...vs, ch === "vis" ? 1 : 0.0001);
+  if (hi - lo < 1e-6) hi = lo + 1;
+  const pad = (hi - lo) * 0.1;
+  lo -= pad;
+  hi += pad;
+  const X = (s: number) => (s / span) * W;
+  const Y = (v: number) => H - ((v - lo) / (hi - lo)) * H;
+  const d = curve.map((v, i) => `${i ? "L" : "M"}${X((i / Math.max(1, curve.length - 1)) * span).toFixed(1)},${Y(v).toFixed(1)}`).join("");
+  return (
+    <div className="ds-graph" data-testid="anim-graph">
+      <div className="ds-graph-bar">
+        <b>{id ? nameOf.get(id) ?? t("anim.gone") : ""}</b>
+        {have.map((c) => (
+          <button key={c} className={c === ch ? "on" : ""} data-testid={`anim-graph-ch-${c}`} onClick={() => setChosen(c)}>
+            {c.toUpperCase().replace("VIS", t("anim.vis"))}
+          </button>
+        ))}
+        <span className="muted small">{ch ? `${show3(lo + pad)} .. ${show3(hi - pad)}` : t("anim.empty")}</span>
+      </div>
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" onPointerDown={(e) => {
+        const b = e.currentTarget.getBoundingClientRect();
+        goto(Math.max(0, ((e.clientX - b.left) / b.width) * span));
+      }}>
+        <line x1={0} x2={W} y1={Y(0)} y2={Y(0)} className="zero" />
+        {d && <path d={d} data-testid="anim-graph-curve" vectorEffect="non-scaling-stroke" />}
+        <line x1={X(time)} x2={X(time)} y1={0} y2={H} className="head" vectorEffect="non-scaling-stroke" />
+        {id && ch && keys.map((k) => (
+          <circle
+            key={k.t}
+            data-testid="anim-graph-key"
+            data-t={k.t}
+            className={picked && picked.id === id && picked.ch === ch && sameTime(picked.t, k.t) ? "on" : ""}
+            cx={X(k.t)}
+            cy={Y(k.v)}
+            r={6}
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              setPicked({ id, ch, t: k.t });
+              goto(k.t);
+            }}
+          />
+        ))}
+      </svg>
+    </div>
   );
 }
