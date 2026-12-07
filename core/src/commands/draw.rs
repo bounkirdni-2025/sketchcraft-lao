@@ -46,14 +46,15 @@ impl Engine {
                 let pts: Vec<DVec3> = points.into_iter().map(v3).collect();
                 json!({"face": m.add_polygon(&pts)?})
             }
-            Command::Polygons { items } => {
+            Command::Polygons { items, exact } => {
                 if items.len() > 20_000 {
                     bail!("polygons takes at most 20000 items");
                 }
                 let mut failed = 0;
                 // one lookup for the whole command (vertices, edges and nearby faces), so thousands of items cost
                 // little more than one; a cut face changes what it knows, so it starts over then
-                let mut look = crate::model::Lookup::with_faces();
+                let fresh = || crate::model::Lookup::with_faces_exact(exact);
+                let mut look = fresh();
                 let mut faces: Vec<Value> = Vec::with_capacity(items.len());
                 for (k, points) in items.into_iter().enumerate() {
                     if k % 64 == 0 {
@@ -68,7 +69,7 @@ impl Engine {
                         }
                     }
                     if look.stale {
-                        look = crate::model::Lookup::with_faces();
+                        look = fresh();
                     }
                 }
                 json!({"faces": faces, "failed": failed})
