@@ -9,7 +9,7 @@ Two plugins come with the app (Cut list and Map region). The rest are free
 downloads: **File › Plugins ▸ Get more plugins…** opens
 [trysketchcraft.com/plugins](https://trysketchcraft.com/plugins/) in your browser;
 download one, then **Manage plugins… › Install from file…**. Trace a GIF, Shelf unit,
-Stud wall, Copy along a path, Scatter, Blueprint trace and Edges to tubes are downloads, described below. A downloaded plugin may come with a
+Stud wall, Copy along a path, Scatter, Blueprint trace, Edges to tubes and Unfold to flat are downloads, described below. A downloaded plugin may come with a
 sample file of its own (Trace a GIF has a dancing bird).
 
 ## The plugins
@@ -51,6 +51,13 @@ sample file of its own (Trace a GIF has a dancing bird).
   called Tubes. **Remove the original edges** takes the lines away. A bend sharper than 135 degrees ends the tube there and
   starts another. There is a cap of 500 edges in a run and 1500 in one go. One Undo takes it all away. **Edges to tubes:
   sample rail** draws a bent run, an arc and a stair rail path to try it on.
+- **Unfold to flat** (a download): click a group, or pick faces, and choose **File › Plugins › Unfold to flat…** to lay
+  them flat on the ground beside the model as a net: a cutting pattern, a cardboard model, a papercraft kit, sheet metal. The
+  faces unfold along the edges they share. Where a net would run over itself (a ball, say) it is cut there and carried on as
+  another piece; each piece is a group, laid out apart from the others. **Dash the fold lines** marks the folds, **Glue tabs
+  on cut edges** adds a tab of the size you give to one side of each edge that is glued, and **Sheet thickness** makes each
+  piece a solid sheet (for the Cut list). A table lists the pieces and their areas, which add up to the area of the faces.
+  The model is not changed, and one Undo removes the net. **Unfold to flat: sample** draws a hip roof to try it on.
 - **Blueprint trace** (a download): turn a floor-plan picture into a model. Choose **File › Plugins › Blueprint trace…**,
   pick a PNG or JPEG (a clean export or a scan; **Use the sample** is a small house with its top dimension, 9.76 m, to
   try it on), and the plan is laid flat on the ground. Click the two ends of a length you know (a dimension string, a

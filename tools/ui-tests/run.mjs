@@ -75,6 +75,7 @@ const SUITES = [
   ['scatter', 'tools/ui-tests/scatter.mjs', 300],
   ['blueprint-trace', 'tools/ui-tests/blueprint-trace.mjs', 300],
   ['edges-to-tubes', 'tools/ui-tests/edges-to-tubes.mjs', 300],
+  ['unfold-to-flat', 'tools/ui-tests/unfold-to-flat.mjs', 300],
   ['play-mode', 'tools/ui-tests/play-mode.mjs', 420],
   ['feel-designer', 'tools/ui-tests/feel-designer.mjs', 300],
   ['feel-previz', 'tools/ui-tests/feel-previz.mjs', 300],
