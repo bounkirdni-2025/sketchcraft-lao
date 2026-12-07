@@ -164,7 +164,7 @@ describe("the paper view's camera", () => {
 describe("the Layout workspace", () => {
   const layout = WORKSPACES.find((w) => w.id === "layout")!;
   it("is the fifth workspace, opening on its pages", () => {
-    expect(WORKSPACES.map((w) => w.id)).toEqual(["model", "arch", "design", "previz", "layout"]);
+    expect(WORKSPACES.map((w) => w.id)).toEqual(["model", "arch", "design", "previz", "animate", "layout"]);
     expect(layout.leftTab).toBe("pages");
     expect(leftTabs("layout")[0]).toBe("pages");
     expect(leftTabs("model")).not.toContain("pages");

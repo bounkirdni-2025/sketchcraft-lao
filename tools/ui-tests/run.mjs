@@ -72,6 +72,7 @@ const SUITES = [
   ['flipbook', 'tools/ui-tests/flipbook.mjs', 300],
   ['copy-along-path', 'tools/ui-tests/copy-along-path.mjs', 300],
   ['animation', 'tools/ui-tests/animation.mjs', 300],
+  ['channel-box', 'tools/ui-tests/channel-box.mjs', 300],
   ['scatter', 'tools/ui-tests/scatter.mjs', 300],
   ['blueprint-trace', 'tools/ui-tests/blueprint-trace.mjs', 300],
   ['edges-to-tubes', 'tools/ui-tests/edges-to-tubes.mjs', 300],
