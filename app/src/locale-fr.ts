@@ -1533,6 +1533,7 @@ export default {
   "app.cutHeight": "Hauteur de coupe (saisissez une hauteur, Entrée)",
   "app.matched": "Appariée. Modélisez sur la photo ; orbitez pour quitter, cliquez sur \"{name}\" dans Vues pour revenir.",
   "app.didntWork": "Cela n'a pas fonctionné",
+  "app.working": "En cours…",
   "app.undid": "Modification de {origin} annulée",
   "app.redid": "Modification de {origin} rétablie",
   "app.cantSave": "Impossible d'enregistrer votre modèle : {error}",

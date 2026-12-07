@@ -1533,6 +1533,7 @@ export default {
   "app.cutHeight": "切断の高さ（高さを入力して Enter）",
   "app.matched": "一致しました。写真の上でモデリングできます。オービットで離れ、「ビュー」の「{name}」をクリックすると戻れます。",
   "app.didntWork": "うまくいきませんでした",
+  "app.working": "処理中…",
   "app.undid": "{origin} による変更を取り消しました",
   "app.redid": "{origin} による変更をやり直しました",
   "app.cantSave": "モデルを保存できませんでした：{error}",
