@@ -1,6 +1,7 @@
 // Tools > Cut plan…: the Cut list's parts packed onto sheets and boards. Three views: the cutting diagram, the stock
 // and prices form, and the shopping summary, with the diagrams and the part labels as PDF files. The engine does the work
 // (cut_stock, cut_plan, export_cut_diagrams, export_cut_labels); the numbers and shapes are cutplan.ts.
+import { unpricedNote } from "./cutplannote";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { pickSave } from "./files";
 import { cncCommand, defaultToolText } from "./joinery";
@@ -223,14 +224,15 @@ export function CutPlanDialog({ sel, units, run, onClose, onSay }: { sel: Sel; u
                   <td>{c.material || t("cut.noMaterial")}</td>
                   <td style={{ textAlign: "center" }}>{c.sheets}</td>
                   <td style={{ textAlign: "center" }}>{c.boards}</td>
-                  <td style={{ textAlign: "center" }}>{c.board_feet.toFixed(2)}</td>
+                  <td style={{ textAlign: "center" }}>{c.boards ? c.board_feet.toFixed(2) : "–"}</td>
                   <td style={{ textAlign: "center" }}>{c.priced ? money(plan.cost.currency, c.cost) : t("cut.noPrice")}</td>
                 </tr>
               ))}
             </tbody>
           </table>
           <p style={{ margin: "10px 0 4px" }} data-total={plan.cost.total}>
-            <b>{t("cut.total")}: {money(plan.cost.currency, plan.cost.total)}</b> · {t("cut.waste").replace("{pct}", () => String(String(plan.summary.waste_pct)))}
+            <b>{t("cut.total")}: {money(plan.cost.currency, plan.cost.total)}</b>
+            {unpricedNote(plan.cost.by_material, t("cut.noPrice"))} · {t("cut.waste").replace("{pct}", () => String(String(plan.summary.waste_pct)))}
           </p>
         </div>
       );
