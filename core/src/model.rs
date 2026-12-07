@@ -669,6 +669,9 @@ pub(crate) struct Lookup {
     faces: Option<FaceCells>,
     /// set when a face was cut (edges and faces moved): this Lookup no longer matches the model
     pub(crate) stale: bool,
+    /// faces are made exactly as given: their winding kept (a flat face facing down stays facing down) and never cut
+    /// into or out of a coplanar face beside them (for a command building a whole shell, see `polygons`' `exact`)
+    pub(crate) exact: bool,
 }
 
 /// Faces by the cells their bounding boxes touch, so a new face is compared with the faces near it, not every face.
@@ -800,6 +803,11 @@ impl Lookup {
     /// A Lookup that also finds faces by place (see `faces_near`), for a command that adds many faces.
     pub(crate) fn with_faces() -> Self {
         Lookup { faces: Some(FaceCells::default()), ..Default::default() }
+    }
+
+    /// `with_faces`, and with `exact` faces are made exactly as given (see the field).
+    pub(crate) fn with_faces_exact(exact: bool) -> Self {
+        Lookup { exact, ..Self::with_faces() }
     }
 
     /// The faces whose boxes touch the box `lo`..`hi`, in id order (None when this Lookup doesn't index faces).
@@ -1178,6 +1186,7 @@ impl Model {
         let group = self.active_group;
         // the faces worth comparing with: those near this one when the caller keeps a face index, else all
         let (lo, hi) = pts.iter().fold((pts[0], pts[0]), |(lo, hi), p| (lo.min(*p), hi.max(*p)));
+        let exact = look.as_deref().is_some_and(|l| l.exact);
         let near: Option<Vec<Id>> = look.as_deref_mut().and_then(|l| l.faces_near(self, lo, hi));
         let candidates = || -> Box<dyn Iterator<Item = (&Id, &Face)> + '_> {
             match &near {
@@ -1201,7 +1210,7 @@ impl Model {
         let mut hole_in = None;
         let mut split = None;
         for (k, (&id, f)) in candidates().enumerate() {
-            if f.group != group {
+            if f.group != group || exact {
                 continue;
             }
             if k % 64 == 0 {
@@ -1263,7 +1272,7 @@ impl Model {
                 inner_holes.extend(around);
                 self.cut_from(pid, &lp)?;
             }
-        } else if n.z < -0.999 {
+        } else if n.z < -0.999 && !exact {
             // ground-like faces face up
             lp.reverse();
         }

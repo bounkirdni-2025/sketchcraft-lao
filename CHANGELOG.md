@@ -7,6 +7,15 @@ What changed in each SketchCraft release, newest first. The format follows
 ## [Unreleased]
 
 ### Added
+- **Edges to tubes (a plugin download).** Select edges, an arc or a curve and choose **File › Plugins › Edges to tubes…**
+  to get a solid round or square tube along each run: handrails, pipes, wires, cables and frames. Pick the diameter (or
+  width and height), the sides around a round tube, **Mitred (joined)** corners or **Separate pieces** (a tube for every
+  edge), **Capped**, **Open** or **Rounded** ends, **Each run in its own group** or **All in one group**, and whether to
+  remove the original edges. It works on a bent run, an arc and a 3D path such as a stair rail; every tube is a closed
+  solid, one Undo takes them all away, and a run takes at most 500 edges (1500 in one go). **Edges to tubes: sample rail**
+  draws a bent run, an arc and a stair rail path to try it on. For plugins, `polygons` gains `exact`: each face is made as
+  given, so a flat face looking down stays looking down and a face never cuts into a flat face beside it, which a
+  complete closed shell needs; the plugin needs SketchCraft 0.3.17. Refs #532.
 - **Unfold to flat (a plugin download).** Select faces, or a group (a box, a roof, a lampshade, a duct), and choose
   **File › Plugins › Unfold to flat…** to lay them flat on the ground beside the model as a net, for cutting patterns,
   cardboard models, papercraft and sheet metal. Faces unfold along the edges they share, the flattest folds first; where
