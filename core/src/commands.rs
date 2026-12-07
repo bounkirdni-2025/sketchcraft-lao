@@ -121,7 +121,7 @@ impl Command {
                 | Command::Photoreal { .. }
                 | Command::BlenderInfo { .. }
                 | Command::RenderBlender { .. }
-                | Command::BlenderStatus
+                | Command::BlenderStatus { .. }
                 | Command::BlenderStop
                 | Command::SaveImage { .. }
                 | Command::Sun { .. }
@@ -192,6 +192,10 @@ impl Command {
                 | Command::AnimShow { .. }
                 | Command::AnimCurve { .. }
                 | Command::AnimEval { .. }
+                | Command::AnimRender { .. }
+                | Command::AnimRenderStatus { .. }
+                | Command::AnimRenderStop
+                | Command::AnimRenderFrames { .. }
                 | Command::VideoFrame { .. }
                 | Command::VideoFinish { .. }
                 | Command::GifFrames { .. }
@@ -251,6 +255,8 @@ pub struct Engine {
     pt: Option<crate::pt::Progress>,
     /// a Blender render in progress or just finished (`render_blender`)
     blender_job: Option<crate::blender::Job>,
+    /// the video render in progress or just finished (`anim_render`)
+    video_job: Option<crate::animrender::VideoJob>,
     /// memory undo history may use (estimated bytes); 0: the default
     pub undo_budget: usize,
     /// what each copy of the model in the undo and redo lists measured, so a step is measured once, not on every command
@@ -1359,9 +1365,9 @@ impl Engine {
             c @ (Command::VertexPaint { .. } | Command::VertexPaintClear { .. } | Command::VertexColors { .. }) => self.run_vertex_paint(c),
             c @ (
                 Command::Photoreal { .. } | Command::Render { .. } | Command::Environment { .. } |
-                Command::BlenderInfo { .. } | Command::RenderBlender { .. } | Command::BlenderStatus | Command::BlenderStop |
+                Command::BlenderInfo { .. } | Command::RenderBlender { .. } | Command::BlenderStatus { .. } | Command::BlenderStop |
                 Command::Sun { .. } | Command::AddLocation { .. } | Command::MapTile { .. } | Command::Thumbnail { .. } |
-                Command::SaveImage { .. }
+                Command::SaveImage { .. } | Command::AnimRender { .. } | Command::AnimRenderStatus { .. } | Command::AnimRenderStop | Command::AnimRenderFrames { .. }
             ) => self.run_rendering(c),
             c @ (
                 Command::Section { .. } | Command::SectionPlane { .. } | Command::SectionEdit { .. } |

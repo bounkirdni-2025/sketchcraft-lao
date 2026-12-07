@@ -230,6 +230,9 @@ pub fn clean_error(s: &str, max: usize) -> String {
 pub struct Progress {
     pub sample: u32,
     pub samples: u32,
+    /// a video render: frames finished, and frames in all
+    pub frame: u32,
+    pub frames: u32,
     /// what Blender is doing (its last "SKETCHCRAFT:" line)
     pub stage: String,
     /// the last lines it printed (for an error)
@@ -242,6 +245,8 @@ pub struct Job {
     pub dir: PathBuf,
     pub png: PathBuf,
     pub blend: PathBuf,
+    /// a video render: the .mp4 Blender writes in the folder, and the person's file it is moved to once it is whole
+    pub video: Option<(PathBuf, PathBuf)>,
     pub progress: Arc<Mutex<Progress>>,
     pub started: crate::clock::Instant,
     /// set once the process has ended: whether it went well
@@ -268,6 +273,18 @@ pub struct Setup<'a> {
     pub height: u32,
     pub samples: u32,
     pub extra: serde_json::Value,
+    /// render the animation to this .mp4 instead of one picture
+    pub animation: Option<Animation>,
+}
+
+/// The animation a video render covers (frames numbered as the Animate tab does: frame k is at k / fps seconds).
+pub struct Animation {
+    pub start: u32,
+    pub end: u32,
+    pub fps: f64,
+    /// the frame (at `fps`) the clip in the .glb starts on: its first key is at the animation's range start
+    pub shift: f64,
+    pub path: PathBuf,
 }
 
 /// Write the model, the scene and the script to a new folder, and start Blender on them.
@@ -292,6 +309,10 @@ pub fn start(s: Setup) -> Result<Job> {
             o.insert(k.clone(), v.clone());
         }
     }
+    let video = s.animation.as_ref().map(|a| (dir.join("video.mp4"), a.path.clone()));
+    if let (Some(a), Some(o)) = (&s.animation, cfg.as_object_mut()) {
+        o.insert("animation".into(), serde_json::json!({"start": a.start, "end": a.end, "fps": a.fps, "shift": a.shift, "mp4": dir.join("video.mp4"), "preview": dir.join("preview.png")}));
+    }
     let scene = dir.join("scene.json");
     std::fs::write(&scene, serde_json::to_vec_pretty(&cfg)?)?;
     let mut child = Command::new(s.blender)
@@ -307,7 +328,8 @@ pub fn start(s: Setup) -> Result<Job> {
         .stderr(Stdio::piped())
         .spawn()
         .with_context(|| format!("couldn't start Blender ({})", s.blender.display()))?;
-    let progress = Arc::new(Mutex::new(Progress { samples: s.samples, stage: "starting Blender".into(), ..Default::default() }));
+    let frames = s.animation.as_ref().map_or(0, |a| a.end - a.start + 1);
+    let progress = Arc::new(Mutex::new(Progress { samples: s.samples, frames, stage: "starting Blender".into(), ..Default::default() }));
     for out in [child.stdout.take().map(|o| Box::new(o) as Box<dyn std::io::Read + Send>), child.stderr.take().map(|o| Box::new(o) as Box<dyn std::io::Read + Send>)].into_iter().flatten() {
         let p = progress.clone();
         std::thread::spawn(move || {
@@ -319,7 +341,7 @@ pub fn start(s: Setup) -> Result<Job> {
     }
     // the Job owns the folder from here (its Drop removes it)
     tmp.keep();
-    Ok(Job { child, dir, png, blend, progress, started: crate::clock::Instant::now(), ended: None })
+    Ok(Job { child, dir, png, blend, video, progress, started: crate::clock::Instant::now(), ended: None })
 }
 
 /// The most of one line of Blender's output that is kept (the rest of a longer line is read and dropped).
@@ -369,6 +391,15 @@ pub fn read_line(p: &mut Progress, line: &str) {
     if let Some(rest) = line.strip_prefix("SKETCHCRAFT:") {
         p.stage = rest.trim().chars().take(200).collect();
     }
+    // a video render: "SKETCHCRAFT: frame 12 of 97" (a frame is finished)
+    if let Some(rest) = line.strip_prefix("SKETCHCRAFT: frame ") {
+        if let Some((a, b)) = rest.split_once(" of ") {
+            if let (Ok(a), Ok(b)) = (a.trim().parse(), b.trim().parse()) {
+                p.frame = a;
+                p.frames = b;
+            }
+        }
+    }
     // Cycles: "... | Sample 12/64"
     if let Some(i) = line.rfind("Sample ") {
         let t = &line[i + 7..];
@@ -393,12 +424,28 @@ impl Job {
         if self.ended.is_none() {
             match self.child.try_wait() {
                 Ok(Some(status)) => {
-                    let ok = status.success() && self.png.is_file();
-                    self.ended = Some(if ok {
+                    let made = match &self.video {
+                        Some((tmp, _)) => tmp.is_file(),
+                        None => self.png.is_file(),
+                    };
+                    let ok = status.success() && made;
+                    // the video moves to the person's file only now it is whole, so a stopped render leaves nothing there
+                    let moved = match (&self.video, ok) {
+                        (Some((tmp, to)), true) => std::fs::read(tmp).map_err(|e| e.to_string()).and_then(|b| {
+                            if let Some(d) = to.parent().filter(|d| !d.as_os_str().is_empty()) {
+                                std::fs::create_dir_all(d).ok();
+                            }
+                            crate::safety::write_output_atomic(to, b).map_err(|e| format!("couldn't save the video: {e}"))
+                        }),
+                        _ => Ok(()),
+                    };
+                    self.ended = Some(if let Err(e) = moved {
+                        Err(e)
+                    } else if ok {
                         Ok(())
                     } else {
                         let tail = self.progress.lock().map(|p| p.tail.join("\n")).unwrap_or_default();
-                        Err(format!("Blender stopped without a picture ({status}). Its last words:\n{tail}"))
+                        Err(format!("Blender stopped without a {} ({status}). Its last words:\n{tail}", if self.video.is_some() { "video" } else { "picture" }))
                     });
                 }
                 Ok(None) => {}
@@ -414,6 +461,17 @@ impl Job {
         if self.ended.is_none() {
             self.ended = Some(Err("stopped".into()));
         }
+    }
+
+    /// The newest finished frame of a video render as a data URL, once it is past `have` frames.
+    pub fn preview(&self, have: u32) -> Option<String> {
+        use base64::Engine as _;
+        let frame = self.progress.lock().ok()?.frame;
+        if frame <= have {
+            return None;
+        }
+        let bytes = std::fs::read(self.dir.join("preview.png")).ok()?;
+        Some(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
     }
 
     /// The finished picture as a data URL.

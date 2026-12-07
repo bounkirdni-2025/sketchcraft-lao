@@ -2470,6 +2470,7 @@ function ModelingApp() {
               return c && c.clientHeight ? c.clientWidth / c.clientHeight : 1.6;
             })()}
             name={(currentFile?.split("/").pop() ?? "model").replace(/\.sketchcraft$/, "")}
+            anim={scene?.anim}
             onClose={() => setShowRender(false)}
             onToast={say}
             startBlender={showRender === "blender"}
