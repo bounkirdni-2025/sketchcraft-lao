@@ -539,7 +539,7 @@ function ModelingApp() {
   );
   // what a plugin says is shown as the plugin's, never in the app's own voice
   const sayAs = useCallback((plugin: Plugin, t: string, bad?: boolean, undo?: boolean) => say(plugin.builtin ? t : trRef.current("app.pluginSays").replace("{name}", () => String(cleanLabel(plugin.name, 40))).replace("{text}", () => String(t)), bad, undo), [say]);
-  const { plugins, setPlugins, pluginShown, setPluginShown, pluginRuns, toolSession, pluginTool, pluginForm, runningPlugins, reloadPlugins, livePlugins, pluginButtons, runPluginCommand } = usePlugins({ sel, scene, tool, setTool, say, sayAs, runForPlugin, refresh, appCommand: (pid, cid) => (pid === PLAY_PLUGIN && cid === "play" ? (startPlayRef.current(), true) : false) });
+  const { plugins, setPlugins, pluginShown, setPluginShown, pluginRuns, toolSession, pluginTool, pluginForm, runningPlugins, reloadPlugins, livePlugins, pluginButtons, runPluginCommand } = usePlugins({ sel, setSel, scene, tool, setTool, say, sayAs, runForPlugin, refresh, appCommand: (pid, cid) => (pid === PLAY_PLUGIN && cid === "play" ? (startPlayRef.current(), true) : false) });
   // Play mode (#413): the view walks the model. It is an app mode the Play mode download turns on; the plugin's own commands only place spawn points and triggers
   const startPlayRef = useRef<() => void>(() => {});
   const playSession = useRef<PlaySession | null>(null);

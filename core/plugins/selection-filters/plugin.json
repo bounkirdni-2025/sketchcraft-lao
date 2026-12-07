@@ -1,0 +1,21 @@
+{
+  "name": "Selection filters",
+  "version": "1.0.0",
+  "requires": "0.3.17",
+  "author": "SketchCraft",
+  "description": "Narrow the selection or select everything of a kind: keep only edges, faces, groups or components; keep a tag or a material; select all of the same component or material; invert; select connected; select by size. Selecting never changes the model.",
+  "commands": [
+    { "id": "keep-edges", "label": "Keep only edges", "hint": "Keep just the edges of the selection (or select every edge when nothing is selected)" },
+    { "id": "keep-faces", "label": "Keep only faces", "hint": "Keep just the faces of the selection (or select every face when nothing is selected)" },
+    { "id": "keep-groups", "label": "Keep only groups", "hint": "Keep just the groups of the selection (or select every group when nothing is selected)" },
+    { "id": "keep-components", "label": "Keep only components", "hint": "Keep just the components of the selection (or select every component when nothing is selected)" },
+    { "id": "keep-tag", "label": "Keep only a tag…", "hint": "Keep what is on a tag (or select everything on it when nothing is selected)" },
+    { "id": "keep-material", "label": "Keep only a material…", "hint": "Keep the faces with a material (or select all of them when nothing is selected)" },
+    { "id": "same-component", "label": "Select all of the same component", "hint": "Select every placement of the selected component" },
+    { "id": "same-material", "label": "Select all faces with this material", "hint": "Select every face with the material of the selected face" },
+    { "id": "invert", "label": "Invert the selection", "hint": "Select what is not selected, in the open group" },
+    { "id": "select-connected", "label": "Select connected", "hint": "Select everything joined to the selected faces and edges" },
+    { "id": "select-by-size", "label": "Select by size…", "hint": "Select faces smaller or larger than an area, or edges shorter or longer than a length" },
+    { "id": "selection-filters-sample", "label": "Selection filters: sample", "hint": "Draw a small model (a component, tagged boxes, painted faces, edges) to try the filters on" }
+  ]
+}

@@ -1172,6 +1172,14 @@ pub enum Command {
         #[serde(default)]
         by: String,
     },
+    /// Read-only: what is in the open group (or the model), for a plugin that filters or widens a selection: `faces`
+    /// (`id`, `area`, `material`, `tag`: its group's), `edges` (`id`, `length`, `curve`), `groups` (`id`, `name`, `tag`)
+    /// and `instances` (`id`, `name`, `component`, `tag`). Hidden things and soft edges are left out. `kinds` limits it to
+    /// some of those lists; each list stops at 100,000 (`truncated` names those that were cut).
+    Entities {
+        #[serde(default)]
+        kinds: Vec<String>,
+    },
     /// Resize the model (or the open group) by `factor` (Tape Measure: measure
     /// something, type its real length).
     Resize { factor: f64 },
