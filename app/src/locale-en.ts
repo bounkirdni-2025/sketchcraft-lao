@@ -301,7 +301,7 @@ export default {
   "tool.erase": "Eraser (Shift hides, Option/Ctrl softens, both unsoften)",
   "tool.orbit": "Orbit (or middle-drag / hold Space)",
   "tool.pan": "Pan (or Shift+middle-drag / right-drag)",
-  "tool.zoom": "Zoom (drag up/down; Shift+Z zooms extents)",
+  "tool.zoom": "Zoom (drag up/down, or Shift+drag a box to zoom to it; Shift+Z zooms extents)",
   "tool.section": "Section cut: click a face",
   "tool.zoomwindow": "Zoom Window: drag a box to fill the view",
   "tool.position": "Position Camera: click where to stand",

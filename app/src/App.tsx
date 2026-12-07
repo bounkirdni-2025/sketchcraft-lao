@@ -1800,7 +1800,19 @@ function ModelingApp() {
     <ChannelPanel
       tab={cbTab}
       setTab={setCbTab}
-      attributes={selCount > 0 ? modelPanelEl : <p className="cb-empty-title cb-pad">{tr("cb.selectSomething")}</p>}
+      attributes={
+        selCount > 0 ? (
+          modelPanelEl
+        ) : (
+          <>
+            <p className="cb-empty-title cb-pad">{tr("cb.selectSomething")}</p>
+            <div className="section model-layers" data-testid="tags-always">
+              <div className="section-title">{tr("model.layers")}</div>
+              <Tags scene={scene} sel={sel} run={run} byTag={!!styles.byTag} setByTag={(on) => setStyles((s) => ({ ...s, byTag: on }))} />
+            </div>
+          </>
+        )
+      }
       outliner={outlinerEl}
     >
       <ChannelBox scene={scene} sel={sel} run={run} refresh={refresh} api={api} animate={wsId === "animate"} onToast={say} onGraph={() => setAnim({ graph: true })} onDisplay={() => setShowDisplay(true)} />
