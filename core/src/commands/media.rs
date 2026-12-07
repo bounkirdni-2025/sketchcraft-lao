@@ -260,6 +260,7 @@ impl Engine {
                 let frames: Vec<Value> = frames.iter().map(|f| json!({"data": format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(&f.png)), "delay_ms": f.delay_ms})).collect();
                 json!({"width": width, "height": height, "frames": frames})
             }
+            Command::TracePlan { data, scale, deskew } => crate::plantrace::run(&data, scale, deskew)?,
             Command::FlipbookExport { path, frames, hide, fps, opts } => {
                 let shown = self.shown_model();
                 json!({"path": path, "frames": crate::flipbook::export(&shown, &path, &frames, &hide, fps, &opts)?})

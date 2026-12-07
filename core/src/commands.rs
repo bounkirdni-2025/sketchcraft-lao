@@ -194,6 +194,7 @@ impl Command {
                 | Command::VideoFrame { .. }
                 | Command::VideoFinish { .. }
                 | Command::GifFrames { .. }
+                | Command::TracePlan { .. }
                 | Command::FlipbookExport { .. }
                 | Command::ExportDwg { .. }
                 | Command::ExportDxf { .. }
@@ -1390,7 +1391,7 @@ impl Engine {
                 Command::Animate { .. } | Command::Blueprint { .. } | Command::Levels { .. } |
                 Command::Timeline { .. } | Command::TimelineFrames { .. } | Command::AnimKey { .. } | Command::AnimClear { .. } |
                 Command::AnimRange { .. } | Command::AnimShow { .. } | Command::AnimCurve { .. } | Command::AnimExport { .. } | Command::AnimInfo { .. } | Command::AnimEval { .. } | Command::VideoFrame { .. } |
-                Command::VideoFinish { .. } | Command::GifFrames { .. } | Command::FlipbookExport { .. }
+                Command::VideoFinish { .. } | Command::GifFrames { .. } | Command::TracePlan { .. } | Command::FlipbookExport { .. }
             ) => self.run_media(c),
             c @ (
                 Command::Sheets { .. } | Command::ExportSheets { .. } | Command::SheetAdd { .. } | Command::SheetEdit { .. } |

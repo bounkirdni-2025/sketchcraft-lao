@@ -7,6 +7,18 @@ What changed in each SketchCraft release, newest first. The format follows
 ## [Unreleased]
 
 ### Added
+- **Blueprint trace (a plugin download).** Turn a floor-plan picture (a PNG or JPEG, a clean export or a scan) into a model.
+  **File › Plugins › Blueprint trace…**: pick the picture (or **Use the sample**), click the two ends of a length you know
+  on the plan and type it to set the scale, and a form says what was found (walls, doors, windows, passages, stairs) and
+  how many rooms they close in, with the findings drawn over the picture, before anything is built. **Build** makes the
+  rooms, walls, doors and windows with `floorplan_build` (stairs are optional, and climb to a floor you add later), then
+  runs the model check and tells you about a room that isn't closed in or has no door to it. One Undo takes the build
+  back. It is plain image analysis with no machine learning, for one floor of straight walls. On the 25 generated plans
+  it was tuned on (so these are the optimistic end), walls are 94 to 100% right in every drawing style, doors and windows
+  92 to 100% on clean drawings, and on blurry, rotated scans about 3 in 4 doors found are real and a scan's thin stair
+  lines are mostly lost (36% found), so the preview is there to be looked at. For plugins and the AI/MCP, the engine gains `trace_plan` (read a plan picture:
+  walls with thickness, door swings and widths, windows, stair runs, in pixels); the plugin needs SketchCraft 0.3.17.
+  Refs #530.
 - **Play mode (a plugin download).** Press **Play** (File > Plugins, or the tool bar button) and walk the model in first
   person: eye height, gravity, jumping, stairs and ramps up to a step, walls and tables that stop you, a fly toggle (F),
   Shift to run, Space to jump or fly up, the mouse to look (drag where the mouse can't be captured), Esc to leave with

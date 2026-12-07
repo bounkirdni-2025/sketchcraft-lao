@@ -9,7 +9,7 @@ Two plugins come with the app (Cut list and Map region). The rest are free
 downloads: **File › Plugins ▸ Get more plugins…** opens
 [trysketchcraft.com/plugins](https://trysketchcraft.com/plugins/) in your browser;
 download one, then **Manage plugins… › Install from file…**. Trace a GIF, Shelf unit,
-Stud wall, Copy along a path and Scatter are downloads, described below. A downloaded plugin may come with a
+Stud wall, Copy along a path, Scatter and Blueprint trace are downloads, described below. A downloaded plugin may come with a
 sample file of its own (Trace a GIF has a dancing bird).
 
 ## The plugins
@@ -43,6 +43,16 @@ sample file of its own (Trace a GIF has a dancing bird).
   many didn't fit the spacing) before anything is built; there is a cap of 5000 in one go. They come out as instances of
   your components, in one group, and one Undo takes them all away. It works on flat faces and on terrain made from
   contours. **Scatter: sample hill** draws a hill, a tree and a painted path to try it on.
+- **Blueprint trace** (a download): turn a floor-plan picture into a model. Choose **File › Plugins › Blueprint trace…**,
+  pick a PNG or JPEG (a clean export or a scan; **Use the sample** is a small house with its top dimension, 9.76 m, to
+  try it on), and the plan is laid flat on the ground. Click the two ends of a length you know (a dimension string, a
+  door, a wall) and type how long it is: that is the scale. The engine traces the picture (walls, door and window
+  openings, stairs) and a form says how many of each it found and how many rooms they close in, with the findings drawn
+  over the picture, before anything is built. **Build** makes the rooms, walls, doors and windows (set the wall height and
+  thickness first; stairs are optional) and runs the model check, which tells you if a room isn't closed in or has no
+  door to it. One Undo takes the build back. It is plain image analysis, not a person's eye: one floor, straight walls,
+  and it reads walls best. Doors and windows are right most of the time on clean plans, less so on blurry scans, and
+  stairs are the weakest: look at the preview, then at the result.
 
 - **Map region:** a real place from OpenStreetMap. Drag the map so the square
   sits over the place you want (or paste a latitude and longitude from any map

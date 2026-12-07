@@ -1,0 +1,146 @@
+{
+ "deskew_deg": 0.0,
+ "doors": [
+  {
+   "horizontal": true,
+   "swing": "up",
+   "width": 68.0,
+   "x": 591.0,
+   "y": 439.0
+  },
+  {
+   "horizontal": true,
+   "swing": "up",
+   "width": 68.0,
+   "x": 406.0,
+   "y": 520.0
+  },
+  {
+   "horizontal": true,
+   "swing": "down",
+   "width": 69.0,
+   "x": 796.5,
+   "y": 519.0
+  },
+  {
+   "horizontal": true,
+   "swing": "down",
+   "width": 69.0,
+   "x": 307.5,
+   "y": 840.0
+  }
+ ],
+ "height": 1000,
+ "hollow": false,
+ "ok": true,
+ "passages": [],
+ "scale": 80.0,
+ "shrunk": false,
+ "stairs": [
+  {
+   "depth": 203.0,
+   "direction": "y",
+   "treads": 10,
+   "width": 61.0,
+   "x": 170.0,
+   "y": 207.0
+  }
+ ],
+ "thickness": 16.0,
+ "walls": [
+  {
+   "thickness": 16.0,
+   "x0": 159.6,
+   "x1": 940.5,
+   "y0": 159.6,
+   "y1": 159.6
+  },
+  {
+   "thickness": 16.0,
+   "x0": 159.6,
+   "x1": 940.5,
+   "y0": 439.3,
+   "y1": 439.3
+  },
+  {
+   "thickness": 16.0,
+   "x0": 159.6,
+   "x1": 940.5,
+   "y0": 519.5,
+   "y1": 519.5
+  },
+  {
+   "thickness": 16.0,
+   "x0": 159.6,
+   "x1": 940.5,
+   "y0": 839.5,
+   "y1": 839.5
+  },
+  {
+   "thickness": 16.0,
+   "x0": 159.6,
+   "x1": 159.6,
+   "y0": 159.9,
+   "y1": 839.5
+  },
+  {
+   "thickness": 15.0,
+   "x0": 239.7,
+   "x1": 239.7,
+   "y0": 159.9,
+   "y1": 439.5
+  },
+  {
+   "thickness": 16.0,
+   "x0": 650.5,
+   "x1": 650.5,
+   "y0": 519.5,
+   "y1": 839.5
+  },
+  {
+   "thickness": 16.0,
+   "x0": 940.5,
+   "x1": 940.5,
+   "y0": 159.5,
+   "y1": 839.5
+  }
+ ],
+ "width": 1100,
+ "windows": [
+  {
+   "horizontal": true,
+   "swing": null,
+   "width": 77.0,
+   "x": 394.5,
+   "y": 160.0
+  },
+  {
+   "horizontal": true,
+   "swing": null,
+   "width": 93.0,
+   "x": 674.5,
+   "y": 160.0
+  },
+  {
+   "horizontal": true,
+   "swing": null,
+   "width": 41.0,
+   "x": 200.5,
+   "y": 439.0
+  },
+  {
+   "horizontal": true,
+   "swing": null,
+   "width": 93.0,
+   "x": 514.5,
+   "y": 840.0
+  },
+  {
+   "horizontal": true,
+   "swing": null,
+   "width": 93.0,
+   "x": 830.5,
+   "y": 840.0
+  }
+ ]
+}
