@@ -220,6 +220,17 @@ pub fn parse(d: &[u8], version: String) -> Result<SkpFile> {
     // tags: each is a 0x3c8c record under 0x1f8/0x3a98/0x3a99, its name in 0x3c8d
     if let Some(list) = top.at(&[0x1f8, 0x3a98, 0x3a99]) {
         file.tags = list.all(0x3c8c).iter().filter_map(|t| t.get(0x3c8d).map(|n| n.text())).take(10_000).collect();
+        // what drawing elements name (0x7d2 in their header) is the tag's id (0x5dc/0x5de); 0x3c8e is 1 for a tag
+        // SketchUp hides. The first is the default tag ("Layer0", "Untagged"): what is on it is untagged here too.
+        for (i, t) in list.all(0x3c8c).iter().enumerate().take(10_000) {
+            let (Some(id), Some(name)) = (id_of(t), t.get(0x3c8d)) else { continue };
+            let name = name.text();
+            if i == 0 || name.is_empty() || name == "Layer0" {
+                continue;
+            }
+            let hidden = t.get(0x3c8e).is_some_and(|h| h.num() != 0);
+            file.layers.insert(id as u32, (name, hidden));
+        }
     }
 
     // definitions and the model's entities
@@ -262,14 +273,19 @@ pub fn parse(d: &[u8], version: String) -> Result<SkpFile> {
         file.materials.insert(id as u32, (name.trim_start_matches("_LC_").to_string(), color));
         if attr("hasTexture").as_deref() == Some("1") {
             file.textured.insert(id as u32);
-            // the base image: the first <mat:image path="./...">
+            // the base image: the first <mat:image path="...">, written as "./file" (inside the material's own folder) or
+            // as "materials/<folder>/file" (from the archive's root; a material may share another's folder)
             let img = xml.find("<mat:image ").and_then(|i| {
-                let j = xml[i..].find("path=\"./")? + i + 8;
-                Some(xml[j..j + xml[j..].find('"')?].to_string())
+                let j = xml[i..].find("path=\"")? + i + 6;
+                let p = &xml[j..j + xml[j..].find('"')?];
+                Some(match p.strip_prefix("./") {
+                    Some(rel) => format!("materials/{name}/{rel}"),
+                    None => p.to_string(),
+                })
             });
             let shown = name.trim_start_matches("_LC_");
             let bytes = match img {
-                Some(p) => read(&format!("materials/{name}/{p}"), MAX_PICTURE).map_err(|why| format!("its picture {p} can't be used: {why}")),
+                Some(p) => read(&p, MAX_PICTURE).map_err(|why| format!("its picture {} can't be used: {why}", p.rsplit('/').next().unwrap_or(&p))),
                 None => Err("its picture isn't named in the file".to_string()),
             };
             if let Err(why) = &bytes {
@@ -382,6 +398,11 @@ fn entities(e: &Node, keys: &Keys, tiles: &mut HashMap<u64, Vec<f64>>) -> Entiti
         for f in list.all(0xdac) {
             let h = f.get(0x7d0);
             let material = h.and_then(|h| h.get(0x7d1)).map(|m| m.num()).unwrap_or(0);
+            let layer = h.and_then(|h| h.get(0x7d2)).map(|m| m.num()).unwrap_or(0) as u32;
+            // bit 0 of the flags: hidden in SketchUp
+            if h.and_then(|h| h.get(0x7d3)).is_some_and(|f| f.num() & 1 != 0) {
+                continue;
+            }
             let mut rings: Vec<Vec<DVec3>> = Vec::new();
             for lp in f.get(0xdae).map(|l| l.all(0x1194)).unwrap_or_default() {
                 let mut ring = Vec::new();
@@ -410,7 +431,7 @@ fn entities(e: &Node, keys: &Keys, tiles: &mut HashMap<u64, Vec<f64>>) -> Entiti
                 }
             }
             let outer = rings.remove(0);
-            out.faces.push(SkpFace { normal: geom::newell(&outer).normalize_or_zero(), outer, holes: rings, material: material as u32, back: 0, map: None, tex: None, layer: 0 });
+            out.faces.push(SkpFace { normal: geom::newell(&outer).normalize_or_zero(), outer, holes: rings, material: material as u32, back: 0, map: None, tex: None, layer });
         }
     }
     // soft flags for the faces' edges, and loose lines
@@ -455,6 +476,11 @@ fn entities(e: &Node, keys: &Keys, tiles: &mut HashMap<u64, Vec<f64>>) -> Entiti
                     DMat4::IDENTITY
                 };
                 out.instances.push((key, t));
+                // the placement's header: its own paint (0x7d1), tag (0x7d2) and flags (bit 0: hidden in SketchUp)
+                let h = i.get(0x7d0);
+                out.instance_materials.push(h.and_then(|h| h.get(0x7d1)).map_or(0, |m| m.num() as u32));
+                out.instance_layers.push(h.and_then(|h| h.get(0x7d2)).map_or(0, |m| m.num() as u32));
+                out.instance_hidden.push(h.and_then(|h| h.get(0x7d3)).is_some_and(|f| f.num() & 1 != 0));
             }
         }
     }

@@ -814,6 +814,8 @@ pub struct Entities {
     pub instance_materials: Vec<u32>,
     /// each placement's tag, by map index (the same order; 0 or missing: the default)
     pub instance_layers: Vec<u32>,
+    /// each placement hidden in SketchUp (the same order; missing: shown)
+    pub instance_hidden: Vec<bool>,
     /// dimensions (inches)
     pub dims: Vec<SkpDim>,
     /// dimension records the file had that couldn't be placed (an end on a vertex that isn't in this list)
@@ -1883,6 +1885,12 @@ pub fn import(m: &mut Model, d: &[u8], at: DVec3, name: &str) -> Result<ImportSu
     let mut screen_notes: Vec<String> = Vec::new();
     let s = DMat4::from_scale(DVec3::splat(INCH));
     let s_inv = DMat4::from_scale(DVec3::splat(1.0 / INCH));
+    // every tag the file has, with SketchUp's visibility, even one nothing is drawn on
+    let mut tags: Vec<_> = file.layers.values().collect();
+    tags.sort();
+    for (name, hidden) in tags {
+        m.tags.entry(name.clone()).or_insert(!*hidden);
+    }
 
     // How SketchUp's structure comes across (#201). A group (a definition SketchUp names "Group#n") and a component
     // that only holds other placements become SketchCraft groups, nested as in the file, so every part inside can be
@@ -1971,7 +1979,7 @@ pub fn import(m: &mut Model, d: &[u8], at: DVec3, name: &str) -> Result<ImportSu
         }
         for (i, (child, t)) in root.instances.iter().enumerate() {
             let own = root.instance_materials.get(i).copied().filter(|k| file.materials.contains_key(k));
-            b.place(m, *child, base * s * *t * s_inv, gid, own, root.instance_layers.get(i).copied().unwrap_or(0), 0);
+            b.place(m, *child, base * s * *t * s_inv, gid, own, root.instance_layers.get(i).copied().unwrap_or(0), root.instance_hidden.get(i).copied().unwrap_or(false), 0);
         }
     }
     placed += b.placed;
@@ -1982,7 +1990,7 @@ pub fn import(m: &mut Model, d: &[u8], at: DVec3, name: &str) -> Result<ImportSu
         let used: HashSet<u32> = file.definitions.values().flat_map(|(_, e)| e.instances.iter().map(|(d, _)| *d)).collect();
         let before = b.placed;
         for &key in file.definitions.keys().filter(|k| !used.contains(k)) {
-            b.place(m, key, base, gid, None, 0, 0);
+            b.place(m, key, base, gid, None, 0, false, 0);
         }
         placed += b.placed - before;
     }
@@ -2217,7 +2225,7 @@ impl Build<'_> {
                     let tag = self.tag(&mut dm, ents.instance_layers.get(i).copied().unwrap_or(0));
                     let iid = dm.new_id();
                     let s = DMat4::from_scale(DVec3::splat(INCH));
-                    dm.instances.insert(iid, Instance { parent: None, def: cid, name: "part".into(), transform: s * *t * s.inverse(), tag, hidden: false, attrs: Default::default() });
+                    dm.instances.insert(iid, Instance { parent: None, def: cid, name: "part".into(), transform: s * *t * s.inverse(), tag, hidden: ents.instance_hidden.get(i).copied().unwrap_or(false), attrs: Default::default() });
                 }
             }
         }
@@ -2234,7 +2242,7 @@ impl Build<'_> {
 
     /// A placement of `key` at `t` (metres, in the model) inside group `parent`: a group unfolded there, or a component
     /// placed there.
-    fn place(&mut self, m: &mut Model, key: u32, t: DMat4, parent: Id, paint: Option<u32>, layer: u32, depth: usize) {
+    fn place(&mut self, m: &mut Model, key: u32, t: DMat4, parent: Id, paint: Option<u32>, layer: u32, hidden: bool, depth: usize) {
         crate::deadline::poll();
         if self.made >= MAX_PLACEMENTS {
             self.left_out += 1;
@@ -2253,13 +2261,13 @@ impl Build<'_> {
             // the group keeps the placement's axes, as SketchUp's do (editing it draws on them)
             let (o, x, y) = (t.w_axis.truncate(), t.x_axis.truncate().normalize_or_zero(), t.y_axis.truncate().normalize_or_zero());
             let axes = (x.length() > 0.5 && y.length() > 0.5 && x.dot(y).abs() < 1e-6).then(|| [o.to_array(), x.to_array(), y.to_array()]);
-            m.groups.insert(gid, crate::model::Group { name, parent: Some(parent), axes, tag, ..Default::default() });
+            m.groups.insert(gid, crate::model::Group { name, parent: Some(parent), axes, tag, hidden, ..Default::default() });
             self.placed += (depth == 0) as usize;
             self.fill_into(m, ents, gid, t, paint);
             let s = DMat4::from_scale(DVec3::splat(INCH));
             for (i, (child, ct)) in ents.instances.iter().enumerate() {
                 let own = ents.instance_materials.get(i).copied().filter(|k| file.materials.contains_key(k)).or(paint);
-                self.place(m, *child, t * s * *ct * s.inverse(), gid, own, ents.instance_layers.get(i).copied().unwrap_or(0), depth + 1);
+                self.place(m, *child, t * s * *ct * s.inverse(), gid, own, ents.instance_layers.get(i).copied().unwrap_or(0), ents.instance_hidden.get(i).copied().unwrap_or(false), depth + 1);
             }
             self.path.pop();
             return;
@@ -2267,7 +2275,7 @@ impl Build<'_> {
         if let Some(cid) = self.component(m, key, paint, depth) {
             let iid = m.new_id();
             let name = if label.is_empty() { "part".to_string() } else { label.clone() };
-            m.instances.insert(iid, Instance { parent: Some(parent), def: cid, name, transform: t, tag, hidden: false, attrs: Default::default() });
+            m.instances.insert(iid, Instance { parent: Some(parent), def: cid, name, transform: t, tag, hidden, attrs: Default::default() });
             self.placed += (depth == 0) as usize;
         }
     }
