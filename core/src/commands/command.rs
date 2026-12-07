@@ -1598,6 +1598,29 @@ pub enum Command {
         #[serde(default)]
         frame: Option<f64>,
     },
+    /// Read-only: the curve of `channels` (default: those of `id` with keys) of one animated object, `samples` values
+    /// from `from` to `to` seconds (default: the range): for drawing a graph.
+    AnimCurve {
+        id: Id,
+        #[serde(default)]
+        channels: Option<Vec<String>>,
+        #[serde(default)]
+        from: Option<f64>,
+        #[serde(default)]
+        to: Option<f64>,
+        #[serde(default = "curve_samples")]
+        samples: usize,
+    },
+    /// Render the animation to `path` (.gif or .mp4, the latter needs ffmpeg): every frame of the range at `fps`
+    /// (default the animation's), the model posed at its time. Render options apply (camera, width, height...). The
+    /// person's alone, like `animate`.
+    AnimExport {
+        path: String,
+        #[serde(default)]
+        fps: Option<f64>,
+        #[serde(flatten)]
+        opts: RenderOpts,
+    },
     /// Read-only: the animation: fps, range, and each animated object's keys by channel.
     AnimInfo {
         #[serde(default)]
@@ -2635,4 +2658,8 @@ fn bl_sky() -> f32 {
 /// `"start": null` (put back) is told apart from no `start` at all (leave alone).
 fn opt_opt<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<Option<T>>, D::Error> {
     Option::<T>::deserialize(d).map(Some)
+}
+
+fn curve_samples() -> usize {
+    200
 }

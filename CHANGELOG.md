@@ -19,6 +19,13 @@ What changed in each SketchCraft release, newest first. The format follows
   editing the model or adding undo steps (the new `anim_show` command), and Stop puts it back. The dope sheet shows when
   the plugin is installed, or when a model already has keys. The plugin adds **Set key…** (a form) and **Clear keys**, and
   needs SketchCraft 0.3.17. Refs #412.
+- **Animation: graph editor, export, glTF tracks.** The dope sheet has a **Graph** view: one channel's curve of the picked
+  object, drawn from the engine's own maths (the new read-only `anim_curve`), with its keys on it; picking a key opens the
+  same inspector (value, curve, easing). **Export** renders every frame of the range, posed, to a GIF (or an MP4 with
+  ffmpeg) with the new `anim_export` command, which is the person's alone like `animate`. GLB export now carries the
+  animation: each animated group or component becomes a node (nested ones inside their parent) with translation,
+  rotation and scale tracks, one sample per frame, and hidden is a scale of zero; a model with no keys exports exactly
+  as before. A group animated inside another animated group now moves first and is then carried by the outer one. Refs #412.
 
 ## [0.3.16] - 2026-12-04
 

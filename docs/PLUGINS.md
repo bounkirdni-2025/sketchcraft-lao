@@ -264,7 +264,9 @@ makes. The **flipbook bar** shows when a model has flipbook frames (Trace a GIF 
 the Previz timeline (File > Timeline…) shows when the *Animation timeline* plugin is installed and on, or when the model
 already holds object keyframes, so a model somebody sends you still plays without the plugin. The keys live in the model
 (`anim`), set with `anim_key` / `anim_clear` / `anim_range` and read with `anim_info` / `anim_eval`; `anim_show` makes
-the view (and pictures) show the model posed at a time without changing it. All six are allowed for plugins.
+the view (and pictures) show the model posed at a time without changing it; `anim_curve` reads a channel's values over
+time. All seven are allowed for plugins. `anim_export` (the animation as a GIF or MP4) is not: it writes a file, so it
+is the person's alone, like `animate`.
 
 ## What plugins can't do
 
