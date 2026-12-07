@@ -26,6 +26,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { drainOpenRequests } from "./openrequest";
+import { oneAtATime } from "./callqueue";
 import { browserSnapshot, exec, execPlugin, inTauri, inWasm, loadScene, modelRevision, onMobileApp, sync, type Reply, type Scene, type Vec3 } from "./engine";
 import { forgetBrowserCopy, loadAutosaveMinutes, readBrowserCopy, saveAutosaveMinutes, worthKeeping, writeBrowserCopy, type BrowserCopy } from "./autosave";
 import { isModelPath } from "./files";
@@ -816,8 +817,10 @@ function ModelingApp() {
   useEffect(() => {
     refresh();
     // pick up edits Claude makes over MCP
+    // one poll at a time: a slow answer is waited for, not asked again every 700 ms behind it (#551)
+    const poll = oneAtATime(sync);
     const id = window.setInterval(async () => {
-      if (await sync()) {
+      if (await poll().catch(() => false)) {
         await refresh();
         say(trRef.current("app.modelUpdated"));
       }

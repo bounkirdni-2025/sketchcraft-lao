@@ -9,6 +9,7 @@ import { attachInstanced, type InstancedGroup, type SceneLists } from "./instanc
 import { invoke } from "@tauri-apps/api/core";
 import type { HatchUseInfo } from "./hatchswatch";
 import { settleSaves } from "./androidsave";
+import { callQueue } from "./callqueue";
 
 export type Vec3 = [number, number, number];
 
@@ -383,12 +384,8 @@ function handOver(r: Reply): Reply {
  * The desktop app's engine commands run off the window's thread (so a long Open or a big scene never freezes the
  * window, #296), where they could overtake one another. They go one after another, in the order they were asked.
  */
-let lastCall: Promise<unknown> = Promise.resolve();
-function inOrder<T>(call: () => Promise<T>): Promise<T> {
-  const mine = lastCall.then(call, call);
-  lastCall = mine.catch(() => undefined);
-  return mine;
-}
+const queue = callQueue();
+const inOrder = queue.inOrder;
 const wasmExec = (cmd: Record<string, unknown>, as: "ui" | "plugin", plugin: string | null = null) =>
   ask<Reply>({ op: "exec", cmd, as, plugin }).then(handOver, (e: Error) => ({ ok: false, error: `SketchCraft's engine stopped: ${e.message}` }) as Reply);
 
@@ -553,7 +550,8 @@ export async function loadScene(): Promise<Scene> {
   return sc;
 }
 /** whether another program changed the model; in a browser tab nothing else can */
-export const sync = () => (inTauri ? inOrder(() => invoke<boolean>("sync")) : inWasm ? Promise.resolve(false) : http<boolean>("/sync"));
+// (the desktop poll is not in the commands' line: a slow answer to it must never hold a click back, #551)
+export const sync = () => (inTauri ? invoke<boolean>("sync") : inWasm ? Promise.resolve(false) : http<boolean>("/sync"));
 
 /** The built-in library. `figure`: a scale figure (people, cyclists, flat cars), listed on its own. */
 export const ASSETS: readonly { key: string; name: string; figure?: boolean }[] = [
