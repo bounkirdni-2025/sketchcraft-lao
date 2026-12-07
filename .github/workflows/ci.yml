@@ -114,8 +114,15 @@ jobs:
           node "$RUNNER_TEMP/pw/node_modules/playwright-core/cli.js" install --with-deps chromium
           echo "SKETCHCRAFT_PLAYWRIGHT=$RUNNER_TEMP/pw" >> "$GITHUB_ENV"
       # the flipbook suite exports an MP4 (the engine runs ffmpeg) and measures what came out with ffprobe
+      # (#474: once it hung in apt until the job's 40-minute limit) a few minutes at most per try, and three tries
       - name: ffmpeg
-        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg
+        timeout-minutes: 12
+        run: |
+          for i in 1 2 3; do
+            timeout 240 sudo apt-get update -qq && timeout 240 sudo apt-get install -y --no-install-recommends ffmpeg && exit 0
+            echo "ffmpeg install try $i failed; trying again"; sleep 10
+          done
+          exit 1
       - name: Browser suites
         env:
           SKETCHCRAFT_TRACE_DIR: ${{ runner.temp }}/ui-traces
