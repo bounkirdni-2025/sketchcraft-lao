@@ -50,7 +50,7 @@ import { FrameGovernor, LIVE_BASE_EXPOSURE, LIVE_PRESETS, effectiveQuality, expo
 import { LiveRig, LiveSky } from "./viewport/liverig";
 import { PANES, PANE_DIRS, isFlatView, paneAt, paneBox, paneLabel, type PaneName } from "./viewport/quad";
 import { FACE_OFFSET, FACE_OFFSET_UNDER_PICTURES, PICTURE_OFFSET } from "./viewport/depth";
-import { FIT_RADIUS_FLOOR,MAX_PERSPECTIVE_NEAR, fitDistance, fitRadius, perspectiveNear } from "./viewport/fit";
+import { FIT_RADIUS_FLOOR, MAX_PERSPECTIVE_NEAR, MIN_ZOOM_DISTANCE, fitDistance, fitRadius, perspectiveNear } from "./viewport/fit";
 import { styledEdges, averagedNormals, smoothNormals } from "./viewport/edges";
 import { adoptPainted, checkerTexture, forgetPainted, profileMaterial, setGpuMaxTexture, textureFor, beginTextures, trimTextures } from "./viewport/materials";
 import { DEFAULT_TPAINT, decodePixels, Painter, sampleRgba, stroke3DCommand, trisOf, uvAt } from "./texturepaint";
@@ -225,6 +225,8 @@ export default function Viewport(props: Props) {
     shiftLock: boolean;
     /** Zoom tool drag */
     zoomY: number | null;
+    /** where the Zoom tool's drag began: the point it zooms toward */
+    zoomAt: { clientX: number; clientY: number } | null;
     space: boolean;
     spaceUsed: boolean;
     /** the meshes of the last plain build, which a delta can change in place (see `patchModel`) */
@@ -248,7 +250,7 @@ export default function Viewport(props: Props) {
     labels: LabelSpec[];
     liveLabels: LabelSpec[];
     labelEls: Map<string, HTMLDivElement>;
-  }>({ press: null, labels: [], liveLabels: [], labelEls: new Map(), op: null, last: null, lastAt: -1, lock: null, hover: null, hoverEdge: null, wall: null, rooms: [], cutaway: null, snap: null, shiftLock: false, zoomY: null, space: false, spaceUsed: false, built: null, fitted: false, fitNext: false, section: null, segs: { circle: 24, polygon: 6, spline: DEFAULT_SPLINE_SEGMENTS, loop: 1, loopT: null }, loopRing: null, rightDown: null, menuAt: -1e9, panAt: -1e9, selOverride: null });
+  }>({ press: null, labels: [], liveLabels: [], labelEls: new Map(), op: null, last: null, lastAt: -1, lock: null, hover: null, hoverEdge: null, wall: null, rooms: [], cutaway: null, snap: null, shiftLock: false, zoomY: null, zoomAt: null, space: false, spaceUsed: false, built: null, fitted: false, fitNext: false, section: null, segs: { circle: 24, polygon: 6, spline: DEFAULT_SPLINE_SEGMENTS, loop: 1, loopT: null }, loopRing: null, rightDown: null, menuAt: -1e9, panAt: -1e9, selOverride: null });
 
   /** render on demand: decides each animation frame whether the view needs drawing */
   const frameWatch = useRef<FrameWatch | null>(null);
@@ -294,7 +296,7 @@ export default function Viewport(props: Props) {
     const unwatchGlide = watchGlide((on) => (controls.enableDamping = on));
     controls.screenSpacePanning = true;
     controls.zoomToCursor = true;
-    controls.minDistance = FIT_RADIUS_FLOOR;
+    controls.minDistance = MIN_ZOOM_DISTANCE;
     controls.enableZoom = false; // our own wheel handler: trackpads orbit, pinch zooms
     // Four Views: OrbitControls measures a drag against the whole canvas, and a pane is half as wide and high, so the
     // model would slide at half the pointer's speed
@@ -395,12 +397,9 @@ export default function Viewport(props: Props) {
       } else {
         // zoom toward what's under the cursor (or the view's centre, if that is switched off)
         const f = Math.exp(g.amount);
-        const rc = new THREE.Raycaster();
         const rect = viewRect();
         const ndcX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
         const ndcY = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-        rc.setFromCamera(new THREE.Vector2(ndcX, ndcY), cam);
-        const focus = !prefs.zoomToCursor ? target.clone() : rc.ray.intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(cam.getWorldDirection(new THREE.Vector3()).negate(), target), new THREE.Vector3()) ?? target.clone();
         if (cam === T.ortho) {
           // toward the cursor too: the point under it stays put
           const ndc = new THREE.Vector3(prefs.zoomToCursor ? ndcX : 0, prefs.zoomToCursor ? ndcY : 0, 0);
@@ -412,10 +411,7 @@ export default function Viewport(props: Props) {
           target.add(shift);
           T.ortho.updateMatrixWorld();
         } else {
-          const minR = FIT_RADIUS_FLOOR;
-          if (f < 1 && cam.position.distanceTo(target) * f < minR) return;
-          cam.position.sub(focus).multiplyScalar(f).add(focus);
-          target.sub(focus).multiplyScalar(f).add(focus);
+          zoomPerspective(f, e, prefs.zoomToCursor);
         }
       }
       if (cam === T.ortho) T.persp.position.copy(cam.position);
@@ -2509,18 +2505,51 @@ export default function Viewport(props: Props) {
     return { x: (q.x * 0.5 + 0.5) * r.width, y: (-q.y * 0.5 + 0.5) * r.height };
   }
 
+  /**
+   * Zoom the perspective camera by f (< 1 in, > 1 out) toward what is under the pointer: the surface point hit, else the
+   * point at the target's depth under the pointer. The step is a fraction of the distance to that point, so it shrinks
+   * as the view closes in and never stalls, and the orbit target is re-seated at that depth: the target (which the next
+   * zoom and the near plane are measured from) can no longer sit far behind the thing being looked at (#557).
+   */
+  function zoomPerspective(f: number, at: { clientX: number; clientY: number } | null, toCursor = true) {
+    const T = t.current;
+    if (!T) return;
+    const cam = T.persp;
+    const target = T.controls.target;
+    const fwd = cam.getWorldDirection(new THREE.Vector3());
+    let focus: THREE.Vector3;
+    if (at && toCursor) {
+      const r = ray(at);
+      const hit = pick(at);
+      const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(fwd.clone().negate(), target);
+      focus = hit?.point ?? r.intersectPlane(plane, new THREE.Vector3()) ?? target.clone();
+    } else {
+      // no pointer (keys, the view's centre): the model under the middle of the view, else the target
+      const hit = pick(rect().width ? { clientX: rect().left + rect().width / 2, clientY: rect().top + rect().height / 2 } : { clientX: 0, clientY: 0 });
+      focus = hit?.point ?? target.clone();
+    }
+    const dist = cam.position.distanceTo(focus);
+    if (f < 1 && dist * f < MIN_ZOOM_DISTANCE) {
+      // the last bit: land at the floor, rather than stop short of it
+      if (dist <= MIN_ZOOM_DISTANCE * 1.0001) return;
+      f = MIN_ZOOM_DISTANCE / dist;
+    }
+    cam.position.sub(focus).multiplyScalar(f).add(focus);
+    // the target keeps its place on the view line, at the distance of what is looked at
+    const depth = Math.max(focus.clone().sub(cam.position).dot(fwd), MIN_ZOOM_DISTANCE);
+    target.copy(cam.position).addScaledVector(fwd, depth);
+    cam.updateMatrixWorld();
+  }
+
   /** Move the camera toward (f < 1) or away from the target. */
-  function dolly(f: number) {
+  function dolly(f: number, at?: { clientX: number; clientY: number }) {
     const T = t.current;
     if (!T) return;
     if (T.camera === T.ortho) {
       T.ortho.zoom = THREE.MathUtils.clamp(T.ortho.zoom / f, 0.02, 200);
       T.ortho.updateProjectionMatrix();
     } else {
-      const target = T.controls.target;
-      const off = T.camera.position.clone().sub(target).multiplyScalar(f);
-      if (off.length() < FIT_RADIUS_FLOOR) return;
-      T.camera.position.copy(target).add(off);
+      zoomPerspective(f, at ?? null, !!at);
       syncPerspectiveNear();
     }
     T.controls.update();
@@ -4388,7 +4417,7 @@ export default function Viewport(props: Props) {
           c.drag = { ...c.drag, x: e.clientX, y: e.clientY };
           return;
         }
-        if (c.drag && tool === "zoomwindow" && c.box) {
+        if (c.drag && (tool === "zoomwindow" || tool === "zoom") && c.box) {
           Object.assign(c.box.style, { left: Math.min(c.drag.x, e.clientX) + "px", top: Math.min(c.drag.y, e.clientY) + "px", width: Math.abs(e.clientX - c.drag.x) + "px", height: Math.abs(e.clientY - c.drag.y) + "px" });
           return;
         }
@@ -4410,7 +4439,7 @@ export default function Viewport(props: Props) {
       if (L.tool === "zoom" && e.buttons & 1 && st.current.zoomY != null) {
         const dy = e.clientY - st.current.zoomY;
         st.current.zoomY = e.clientY;
-        dolly(Math.exp(dy * 0.01));
+        dolly(Math.exp(dy * 0.01), st.current.zoomAt ?? e);
         return;
       }
       if (!L.scene || st.current.space || L.tool === "orbit" || L.tool === "pan" || L.tool === "zoom" || (e.buttons & 6) !== 0) return;
@@ -5168,7 +5197,7 @@ export default function Viewport(props: Props) {
         L.setSel(r.ok ? { ...EMPTY, groups: (r.groups as number[]) ?? [] } : EMPTY);
         return;
       }
-      if (e.button === 0 && !st.current.space && CAMERA_TOOLS.includes(L.tool)) {
+      if (e.button === 0 && !st.current.space && (CAMERA_TOOLS.includes(L.tool) || (L.tool === "zoom" && e.shiftKey))) {
         const c = camTool.current;
         el.setPointerCapture(e.pointerId);
         rememberView();
@@ -5191,7 +5220,7 @@ export default function Viewport(props: Props) {
         }
         c.drag = { x: e.clientX, y: e.clientY, at: performance.now() };
         if (L.tool === "walk") walkLoop();
-        if (L.tool === "zoomwindow") {
+        if (L.tool === "zoomwindow" || L.tool === "zoom") {
           const b = document.createElement("div");
           b.className = "select-box";
           Object.assign(b.style, { position: "fixed", left: e.clientX + "px", top: e.clientY + "px", width: "0px", height: "0px", pointerEvents: "none", zIndex: "40" });
@@ -5211,6 +5240,7 @@ export default function Viewport(props: Props) {
       }
       if (L.tool === "zoom" && e.button === 0) {
         st.current.zoomY = e.clientY;
+        st.current.zoomAt = { clientX: e.clientX, clientY: e.clientY };
         el.setPointerCapture(e.pointerId);
         return;
       }
@@ -5317,7 +5347,7 @@ export default function Viewport(props: Props) {
         if (c.drag && e.button === 0) {
           const d = c.drag;
           c.drag = null;
-          if (L.tool === "zoomwindow" && c.box) {
+          if ((L.tool === "zoomwindow" || L.tool === "zoom") && c.box) {
             c.box.remove();
             c.box = null;
             const r = rect();
