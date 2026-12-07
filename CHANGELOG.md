@@ -7,6 +7,13 @@ What changed in each SketchCraft release, newest first. The format follows
 ## [Unreleased]
 
 ### Added
+- **Unfold to flat (a plugin download).** Select faces, or a group (a box, a roof, a lampshade, a duct), and choose
+  **File › Plugins › Unfold to flat…** to lay them flat on the ground beside the model as a net, for cutting patterns,
+  cardboard models, papercraft and sheet metal. Faces unfold along the edges they share, the flattest folds first; where
+  a net would run over itself it is cut there and carried on as another piece, and the pieces are laid out apart from
+  each other. Each piece is a group of its own; the folds are marked with dashed lines, the cut edges can get glue tabs, and
+  a sheet thickness makes each piece a solid sheet the Cut list can read. The model is not changed and one Undo removes the
+  net. **Unfold to flat: sample** draws a hip roof to try it on. It needs SketchCraft 0.3.17. Refs #533.
 - **Blueprint trace (a plugin download).** Turn a floor-plan picture (a PNG or JPEG, a clean export or a scan) into a model.
   **File › Plugins › Blueprint trace…**: pick the picture (or **Use the sample**), click the two ends of a length you know
   on the plan and type it to set the scale, and a form says what was found (walls, doors, windows, passages, stairs) and
