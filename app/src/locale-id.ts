@@ -3079,4 +3079,10 @@ export default {
   "livelink.big": "Model besar: berkas diperbarui {seconds} dtk setelah Anda berhenti mengubah.",
   "livelink.d5": "Di D5 Render, impor berkas ini sekali, lalu pakai pembaruan modelnya saat SketchCraft mengatakan sudah diperbarui. Biarkan berkas di tempat yang sama.",
   "files.androidSaveFailed": "Tidak dapat menulis berkas ke tempat yang Anda pilih ({error}). Coba Simpan sebagai dan pilih folder lain.",
+  "play.hint": "Play: W A S D untuk berjalan, mouse untuk melihat, Shift untuk berlari, Spasi untuk melompat, F untuk terbang, Esc untuk keluar",
+  "play.hintFly": "Terbang: W A S D untuk bergerak, Spasi naik, C turun, F untuk berjalan, Esc untuk keluar",
+  "play.drag": "Klik dan seret untuk melihat sekeliling.",
+  "play.leave": "Keluar dari Play",
+  "play.empty": "Belum ada yang bisa dijelajahi.",
+  "play.parallel": "Matikan Paralel untuk bermain: Play memerlukan tampilan perspektif.",
 };

@@ -3079,4 +3079,10 @@ export default {
   "livelink.big": "큰 모델: 변경을 멈추고 {seconds}초 후에 파일이 업데이트됩니다.",
   "livelink.d5": "D5 Render에서 이 파일을 한 번 가져온 다음, SketchCraft가 업데이트되었다고 알려 줄 때 모델 업데이트를 사용하세요. 파일은 같은 위치에 두세요.",
   "files.androidSaveFailed": "선택한 위치에 파일을 쓸 수 없습니다 ({error}). 다른 이름으로 저장을 눌러 다른 폴더를 선택해 보세요.",
+  "play.hint": "Play: W A S D로 걷기, 마우스로 둘러보기, Shift로 달리기, Space로 점프, F로 날기, Esc로 나가기",
+  "play.hintFly": "비행 중: W A S D로 이동, Space 위로, C 아래로, F로 걷기, Esc로 나가기",
+  "play.drag": "클릭하고 끌어서 둘러보세요.",
+  "play.leave": "Play 나가기",
+  "play.empty": "아직 걸어 다닐 곳이 없습니다.",
+  "play.parallel": "Play는 원근 보기가 필요합니다. 평행 투영을 끄세요.",
 };

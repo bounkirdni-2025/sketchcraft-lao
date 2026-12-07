@@ -3079,4 +3079,10 @@ export default {
   "livelink.big": "Duży model: plik jest aktualizowany {seconds} s po tym, jak przestaniesz go zmieniać.",
   "livelink.d5": "W D5 Render zaimportuj ten plik raz, potem użyj jego aktualizacji modelu, gdy SketchCraft powie, że zaktualizował. Trzymaj plik w tym samym miejscu.",
   "files.androidSaveFailed": "Nie udało się zapisać pliku w wybranym miejscu ({error}). Spróbuj Zapisz jako i wybierz inny folder.",
+  "play.hint": "Play: W A S D chodzenie, mysz rozglądanie się, Shift bieg, Spacja skok, F latanie, Esc wyjście",
+  "play.hintFly": "Lot: W A S D ruch, Spacja w górę, C w dół, F chodzenie, Esc wyjście",
+  "play.drag": "Kliknij i przeciągnij, aby się rozejrzeć.",
+  "play.leave": "Wyjdź z Play",
+  "play.empty": "Nie ma jeszcze po czym chodzić.",
+  "play.parallel": "Wyłącz widok równoległy: Play wymaga widoku perspektywicznego.",
 };

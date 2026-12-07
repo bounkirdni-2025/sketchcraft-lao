@@ -126,6 +126,8 @@ export interface ViewportApi {
   fitBox: (lo: Vec3, hi: Vec3) => void;
   view: (name: "iso" | "top" | "front" | "right" | "back" | "left") => void;
   camera: () => Cam;
+  /** Play mode (#413): the camera, controls and picture to borrow, or null while the view is parallel (it needs perspective) */
+  playRig: () => import("../play/session").PlayRig | null;
   goTo: (c: Cam & { photo?: string }) => void;
   clearSection: () => void;
   /** a section cut through `origin`, keeping the side `normal` points to */

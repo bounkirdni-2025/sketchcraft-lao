@@ -3078,4 +3078,10 @@ export default {
   "livelink.big": "Big model: the file is updated {seconds} s after you stop changing it.",
   "livelink.d5": "In D5 Render, import this file once, then use its model update when SketchCraft says it has updated. Keep the file in the same place.",
   "files.androidSaveFailed": "Could not write the file to the place you chose ({error}). Try Save As and pick another folder.",
+  "play.hint": "Play: W A S D to walk, the mouse to look, Shift to run, Space to jump, F to fly, Esc to leave",
+  "play.hintFly": "Flying: W A S D to move, Space up, C down, F to walk, Esc to leave",
+  "play.drag": "Click and drag to look around.",
+  "play.leave": "Leave Play",
+  "play.empty": "There is nothing to walk through yet.",
+  "play.parallel": "Turn off Parallel to play: Play needs the perspective view.",
 };

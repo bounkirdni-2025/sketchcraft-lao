@@ -18,7 +18,7 @@ function fingerprint(t: string): string {
   return `${t.length}.${(h >>> 0).toString(36)}`;
 }
 
-export function usePlugins({ sel, scene, tool, setTool, say, sayAs, runForPlugin, refresh }: {
+export function usePlugins({ sel, scene, tool, setTool, say, sayAs, runForPlugin, refresh, appCommand }: {
   sel: Sel;
   scene: Scene | null;
   tool: Tool;
@@ -27,6 +27,8 @@ export function usePlugins({ sel, scene, tool, setTool, say, sayAs, runForPlugin
   sayAs: (plugin: Plugin, t: string, bad?: boolean, undo?: boolean) => void;
   runForPlugin: (cmd: Record<string, unknown>, plugin?: Plugin) => Promise<Reply>;
   refresh: () => Promise<void>;
+  /** a command the app does itself (Play mode takes over the view, which a plugin can't): true when it took it */
+  appCommand?: (pluginId: string, commandId: string) => boolean;
 }) {
   const [plugins, setPlugins] = useState<PluginList>({ dir: "", plugins: [], problems: [] });
   const [pluginShown, setPluginShown] = useState<{ result: PluginResult; plugin: Plugin } | null>(null);
@@ -190,6 +192,7 @@ export function usePlugins({ sel, scene, tool, setTool, say, sayAs, runForPlugin
   };
 
   const runPluginCommand = (plugin: Plugin, commandId: string) => {
+    if (!plugin.builtin && !plugin.ruby && appCommand?.(plugin.id, commandId)) return Promise.resolve();
     if (plugin.ruby) return runRubyCommand(plugin, Number(commandId));
     const c = plugin.commands.find((x) => x.id === commandId);
     if (c?.tool) return startTool(plugin, commandId, c.label);

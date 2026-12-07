@@ -20,7 +20,7 @@ the next time you open the Plugins menu, and in Shift+S.
 Only two plugins ship inside the app: **Cut list** and **Map region**. Every other plugin is a
 download: **File › Plugins ▸ Get more plugins…** (also in Manage plugins… and Shift+S) opens the
 library at <https://trysketchcraft.com/plugins/>, and **Manage plugins… › Install from file…** installs
-the `.zip` you downloaded. Trace a GIF, Shelf unit, Stud wall, Copy along a path, Animation timeline and Scatter are downloads; their source stays in
+the `.zip` you downloaded. Trace a GIF, Shelf unit, Stud wall, Copy along a path, Animation timeline, Scatter and Play mode are downloads; their source stays in
 `core/plugins/`, and the website zips it from there (everything in the folder at the top of the zip).
 
 ```json
@@ -267,6 +267,15 @@ already holds object keyframes, so a model somebody sends you still plays withou
 the view (and pictures) show the model posed at a time without changing it; `anim_curve` reads a channel's values over
 time. All seven are allowed for plugins. `anim_export` (the animation as a GIF or MP4) is not: it writes a file, so it
 is the person's alone, like `animate`.
+
+## A mode a plugin turns on: Play
+
+**Play** (the *Play mode* plugin) walks the model in first person. A plugin can't take over the view, so the walking is
+app code (`app/src/play/`); the plugin's `play` command is what the app answers by starting it (and it is offered only
+when the plugin is installed and on, like the dope sheet). The plugin's other commands make the game pieces with
+ordinary groups, found by name, so they save with the model: **Spawn point** (`Spawn point 90`: the way it faces, in
+degrees from red toward green) and **Trigger: a message**. Both are left out of the picture and are not solid while
+Play runs. Playing never edits the model: the model's animation is shown with `anim_show`, as in the dope sheet.
 
 ## What plugins can't do
 
