@@ -37,7 +37,9 @@ export function setupAO(gt: GTAOPass): void {
     base();
     const cache = inner._visibilityCache;
     inner.scene.traverse((o) => {
-      if (o.userData[NO_AO] && o.visible) {
+      // wide lines (Line2 / LineSegments2) are meshes of instanced quads, not lines: drawn here with the pass's own
+      // material they lose their ends and show as a black square at the origin (#514)
+      if ((o.userData[NO_AO] || (o as { isLineSegments2?: boolean }).isLineSegments2) && o.visible) {
         o.visible = false;
         cache.push(o);
       }

@@ -13,7 +13,10 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { drainOpenRequests } from "./openrequest";
-import { exec, execPlugin, inTauri, inWasm, loadScene, modelRevision, onMobileApp, sync, type Reply, type Scene, type Vec3 } from "./engine";
+import { browserSnapshot, exec, execPlugin, inTauri, inWasm, loadScene, modelRevision, onMobileApp, sync, type Reply, type Scene, type Vec3 } from "./engine";
+import { forgetBrowserCopy, loadAutosaveMinutes, readBrowserCopy, saveAutosaveMinutes, worthKeeping, writeBrowserCopy, type BrowserCopy } from "./autosave";
+import { isModelPath } from "./files";
+import { SettingsDialog } from "./settingsdialog";
 import { plainScene } from "./instanced";
 import { clock, LiveLink, rememberLink, rememberedLink, type LinkConfig, type LinkStatus } from "./livelink";
 import { LiveLinkDialog, baseName, linkLine } from "./livelinkdialog";
@@ -334,6 +337,7 @@ function ModelingApp() {
   trRef.current = tr;
   const [lesson, setLesson] = useState<string | null>(null);
   const [showWs, setShowWs] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
   const [placing, setPlacing] = useState<string | null>(null);
   const [build, setBuildState] = useState<BuildSettings>(loadBuild);
   const setBuild = (b: BuildSettings) => {
@@ -764,6 +768,58 @@ function ModelingApp() {
     }, 700);
     return () => window.clearInterval(id);
   }, [refresh, say]);
+
+  // Autosave (#521): every few minutes, when the model changed since the last one. The browser keeps a copy in its
+  // own storage (the model lives only in the tab); the desktop saves your file, once it has a name.
+  const [autosaveMin, setAutosaveMinState] = useState(() => loadAutosaveMinutes(inWasm));
+  const setAutosaveMin = (m: number) => {
+    setAutosaveMinState(m);
+    saveAutosaveMinutes(m);
+  };
+  const autosavedRev = useRef(-1);
+  const autosaveFile = useRef(currentFile);
+  autosaveFile.current = currentFile;
+  const autosaveCounts = useRef({ faces: 0, edges: 0 });
+  autosaveCounts.current = { faces: scene?.faces.length ?? 0, edges: scene?.edgeList.length ?? 0 };
+  useEffect(() => {
+    // the revision the model opened at isn't a change: nothing to keep until something is done to it
+    if (autosavedRev.current === -1) autosavedRev.current = modelRevision();
+    if (!autosaveMin) return;
+    const id = window.setInterval(async () => {
+      const r = modelRevision();
+      if (r === autosavedRev.current) return;
+      if (inWasm) {
+        const { faces, edges } = autosaveCounts.current;
+        if (!worthKeeping(faces, edges)) return;
+        const text = await browserSnapshot();
+        if (text && (await writeBrowserCopy(text)) !== null) autosavedRev.current = r;
+      } else if (isModelPath(autosaveFile.current)) {
+        const done = await exec({ cmd: "save", path: autosaveFile.current });
+        if (done.ok) autosavedRev.current = r;
+      }
+    }, autosaveMin * 60_000);
+    return () => window.clearInterval(id);
+  }, [autosaveMin]);
+  // the browser's copy from the last visit, offered on the welcome screen
+  const [browserCopy, setBrowserCopy] = useState<BrowserCopy | null>(null);
+  useEffect(() => {
+    if (inWasm)
+      void readBrowserCopy().then((c) => {
+        setBrowserCopy(c);
+        // offered even to someone who turned the welcome screen off: it's their work
+        if (c) setShowWelcome(true);
+      });
+  }, []);
+  const restoreBrowserCopy = async (c: BrowserCopy) => {
+    setShowWelcome(false);
+    setBrowserCopy(null);
+    const r = await run({ cmd: "open", data: c.text });
+    if (!r.ok) return;
+    autosavedRev.current = modelRevision();
+    api.current?.fitSoon();
+    await refresh();
+    say(tr("autosave.restored"));
+  };
 
   // drop selections that no longer exist
   useEffect(() => {
@@ -1264,6 +1320,7 @@ function ModelingApp() {
       thicken: () => void askThicken(),
       plugins: () => (reloadPlugins(), setShowPlugins(true)),
       themes: () => setShowSkins(true),
+      settings: () => setShowSettings(true),
       keys: () => setShowKeys(true),
       keyEditor: () => setShowKeyEditor(true),
       spaceMouse: () => setShowSpaceMouse(true),
@@ -2112,6 +2169,12 @@ function ModelingApp() {
         {showWelcome && (
           <Welcome
             recent={recentFiles()}
+            copy={browserCopy}
+            onCopy={(c) => void restoreBrowserCopy(c)}
+            onForgetCopy={() => {
+              setBrowserCopy(null);
+              void forgetBrowserCopy();
+            }}
             onClose={() => setShowWelcome(false)}
             onStart={async (s) => {
               setShowWelcome(false);
@@ -2279,6 +2342,23 @@ function ModelingApp() {
           </div>
         )}
         {showSpaceMouse && <SpaceMouseDialog onClose={() => setShowSpaceMouse(false)} />}
+        {showSettings && (
+          <SettingsDialog
+            units={scene?.units || "m"}
+            onUnits={(u) => void run({ cmd: "units", units: u })}
+            styles={styles}
+            onStyles={(p) => setStyles((st) => ({ ...st, ...p }))}
+            autosave={autosaveMin}
+            onAutosave={setAutosaveMin}
+            inBrowser={inWasm}
+            hasModel={!!scene}
+            onThemes={() => (setShowSettings(false), setShowSkins(true))}
+            onWorkspace={() => (setShowSettings(false), setShowWs(true))}
+            onMouse={() => (setShowSettings(false), setShowMouse(true))}
+            onKeys={() => (setShowSettings(false), setShowKeyEditor(true))}
+            onClose={() => setShowSettings(false)}
+          />
+        )}
         {showPalette && <CommandPalette commands={commands()} onClose={() => setShowPalette(false)} />}
         {showLocation && (
           <LocationDialog

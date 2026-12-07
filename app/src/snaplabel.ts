@@ -4,7 +4,8 @@
 const WORDS: Record<string, string> = {
   Endpoint: "snap.endpoint", Midpoint: "snap.midpoint", Center: "snap.center", Origin: "snap.origin", "Guide Point": "snap.guidePoint",
   "Scan Point": "snap.scanPoint", "From Point": "snap.fromPoint", "From Points": "snap.fromPoints", "On Edge": "snap.onEdge",
-  "On Guide": "snap.onGuide", "On Face": "snap.onFace", "On Ground": "snap.onGround",
+  "On Guide": "snap.onGuide", "On Face": "snap.onFace", "On Ground": "snap.onGround", "Parallel to Edge": "snap.parallel",
+  "Edge Extension": "snap.extension",
 };
 const COLORS: Record<string, string> = { Red: "snap.red", Green: "snap.green", Blue: "snap.blue" };
 

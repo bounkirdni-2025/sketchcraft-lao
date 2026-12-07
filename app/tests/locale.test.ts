@@ -1,7 +1,7 @@
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import english from "../src/locale-en";
 import italian from "../src/locale-it";
-import { resolveLanguage, translate } from "../src/locale";
+import { linkLanguage, resolveLanguage, translate } from "../src/locale";
 import { LANGUAGE_IDS, LANGUAGE_TABLE } from "../src/languages";
 import { guide } from "../src/guide";
 import { TOOL_INFO } from "../src/workspace";
@@ -110,4 +110,17 @@ it("explains the Paint Bucket modifiers in the step hint, in every language", ()
   for (const lang of ["fr", "es", "de", "pt"] as const) {
     expect(guide("paint", { selected: 0, op: null }, lang).keys[1][1]).not.toBe(guide("paint", { selected: 0, op: null }, "en").keys[1][1]);
   }
+});
+
+// #517: the website's /try embeds the app and passes the page's language, so the app speaks what the person picked
+describe("linkLanguage", () => {
+  it("reads a language the app has from ?lang=", () => {
+    expect(linkLanguage("?lang=en")).toBe("en");
+    expect(linkLanguage("?x=1&lang=es")).toBe("es");
+  });
+  it("ignores a missing or unknown one", () => {
+    expect(linkLanguage("")).toBeNull();
+    expect(linkLanguage("?lang=xx")).toBeNull();
+    expect(linkLanguage("?lang=")).toBeNull();
+  });
 });

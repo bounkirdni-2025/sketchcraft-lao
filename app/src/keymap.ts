@@ -211,6 +211,7 @@ export const MENU_COMMANDS: CommandDef[] = [
   c("ws.arch", "Arch workspace", "Window"),
   c("ws.design", "Design workspace", "Window"),
   c("ws.previz", "Previz workspace", "Window"),
+  c("win.settings", "Settings…", "Window", "Mod+,"),
   c("win.themes", "Themes…", "Window"),
   c("win.plugins", "Manage plugins…", "Window"),
   c("help.shortcuts", "Keyboard shortcuts", "Window", "?"),

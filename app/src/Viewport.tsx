@@ -40,10 +40,11 @@ import { guide, type Guide } from "./guide";
 import { Icons } from "./icons";
 import { snapLabel } from "./snaplabel";
 import { pickDimension, pickedDimension, subscribeDimension } from "./dimsel";
-import { AXES, AXIS_COLORS, closestOnLine, infer, rayFrom, setDrawingAxes, V, type Axis, type InferEnv, type Pick, type Snap } from "./inference";
+import { AXES, AXIS_COLORS, closestOnLine, infer, pruneRecent, rayFrom, setDrawingAxes, V, type Axis, type InferEnv, type Pick, type Snap } from "./inference";
 import { combine, EMPTY, selIds, selMode, toggle, type Sel } from "./selection";
 import { formatLength, parseLengths } from "./units";
 import { autoTagColor, ACCENT, BACKGROUNDS, hasSky, skyDome, tintSky } from "./viewport/colors";
+import { hexNumber, loadSelectionStyle, onSelectionStyle } from "./selectionstyle";
 import { FrameWatch } from "./viewport/framewatch";
 import { FrameGovernor, LIVE_BASE_EXPOSURE, LIVE_PRESETS, effectiveQuality, exposureOf, liveFill, liveStyles, qualityOf, type LiveStats } from "./viewport/live";
 import { LiveRig, LiveSky } from "./viewport/liverig";
@@ -108,6 +109,9 @@ interface MoveArgs<K extends Op["t"]> {
   lock: Axis | null;
 }
 
+/** Parallel to Edge and Edge Extension (#520): magenta, as in SketchUp */
+const PARALLEL_COLOR = 0xd23fd2;
+
 export default function Viewport(props: Props) {
   const { language } = useLocale();
   const localeRef = useRef(language);
@@ -119,6 +123,15 @@ export default function Viewport(props: Props) {
   const styles = liveStyles(props.styles);
   const host = useRef<HTMLDivElement>(null);
   const labelLayer = useRef<HTMLDivElement>(null);
+  /** how a selection looks, the person's choice (#513); a change redraws the overlay */
+  const selLook = useRef(loadSelectionStyle());
+  useEffect(() => {
+    const off = onSelectionStyle((v) => {
+      selLook.current = v;
+      drawOverlay();
+    });
+    return off;
+  }, []);
   const [hint, setHint] = useState<{ x: number; y: number; label: string; kind: string } | null>(null);
   const [box, setBox] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
 
@@ -853,7 +866,10 @@ export default function Viewport(props: Props) {
       }
       // words from a file or an agent: hidden and direction-turning characters out, one line, kept to a readable length
       // (the rest is in the tip); the label's width is capped too (_labels.scss), so a long note can't cover the view
-      const words = cleanLabel(spec.text, MAX_LABEL_CHARS);
+      // a length being typed shows on the first live label, where the eye is, not only in the Value box (#512)
+      const draft = spec.key === "live0" ? live.current.typedDraft?.trim() : "";
+      el.classList.toggle("typed", !!draft);
+      const words = cleanLabel(draft || spec.text, MAX_LABEL_CHARS);
       const span = el.firstChild as HTMLSpanElement;
       span.textContent = words.length < MAX_LABEL_CHARS ? words : `${words.slice(0, MAX_LABEL_CHARS - 1)}…`;
       el.classList.toggle("picked", spec.dim === true && spec.id === pickedDimension());
@@ -877,6 +893,11 @@ export default function Viewport(props: Props) {
       el.style.transform = `translate(${ox + (q.x * 0.5 + 0.5) * w}px, ${oy + (-q.y * 0.5 + 0.5) * h}px) translate(-50%, -50%)`;
     }
   }
+
+  // the typed draft changes without the pointer moving: redraw the live labels with it
+  useEffect(() => {
+    if (st.current.liveLabels.length) syncLabels();
+  }, [props.typedDraft]);
 
   function setLive(specs: { p: THREE.Vector3; text: string }[]) {
     st.current.liveLabels = specs.map((x, i) => ({ key: `live${i}`, p: x.p, text: x.text, live: true }));
@@ -1454,6 +1475,8 @@ export default function Viewport(props: Props) {
           const ls = new LineSegments2(lg, m);
           if (b.dash.length > 0) ls.computeLineDistances();
           ls.userData.pen = true;
+          // a wide line is a mesh of quads: AO's depth pass would draw its bare quad at the origin, a black square (#514)
+          skipAO(ls);
           T.model.add(ls);
         }
       }
@@ -1532,6 +1555,8 @@ export default function Viewport(props: Props) {
           const ls = new LineSegments2(lg, lm);
           ls.userData.sectionOutline = ol.tag;
           ls.userData.pen = true;
+          // a wide line is a mesh of quads: AO's depth pass would draw its bare quad at the origin, a black square (#514)
+          skipAO(ls);
           T2.model.add(ls);
         }
         const lift2 = plane.normal.clone().multiplyScalar(0.002);
@@ -1697,6 +1722,8 @@ export default function Viewport(props: Props) {
       }
     }
     drawOverlay();
+    // points to line up with that this model no longer has go (#516)
+    pruneRecent(sceneNow());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scene]);
 
@@ -2190,6 +2217,18 @@ export default function Viewport(props: Props) {
     return new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color, depthTest }));
   }
 
+  /** Segments (6 numbers each) as screen-wide lines drawn over everything: the selected edges. */
+  function wideLines(pos: number[], color: number, px: number): LineSegments2 {
+    const g = new LineSegmentsGeometry();
+    g.setPositions(pos);
+    const el = t.current!.renderer.domElement;
+    const m = new LineMaterial({ color, linewidth: px, depthTest: false, worldUnits: false });
+    m.resolution.set(el.clientWidth, el.clientHeight);
+    const l = new LineSegments2(g, m);
+    l.renderOrder = 21;
+    return l;
+  }
+
   /** A 2 px preview line that's easy to see (WebGL's own lines are 1 px). */
   function polyline(points: THREE.Vector3[], color = ACCENT, loop = false, dashed = false): Line2 {
     const pts = loop ? [...points, points[0]] : points;
@@ -2252,15 +2291,19 @@ export default function Viewport(props: Props) {
     T.overlay.clear();
     const sel = selNow();
     const owners = ownersOf(sel);
-    if (owners.size) T.overlay.add(overlayMesh(trianglesOf(owners), 0.24));
+    // the person's selection look (#513): a stronger tint, and edges drawn wide over the model's own line work
+    // (a 1 px line in the accent was lost under Profiles and Line weights)
+    const look = selLook.current;
+    const selColor = hexNumber(look.color);
+    if (owners.size) T.overlay.add(overlayMesh(trianglesOf(owners), look.tint, selColor));
     const sl = selectionLines(sel);
-    if (sl.length) T.overlay.add(lines(sl, ACCENT, false));
+    if (sl.length) T.overlay.add(look.width > 1 ? wideLines(sl, selColor, look.width) : lines(sl, selColor, false));
     // a box around whole groups / components
     for (const id of [...sel.groups, ...sel.instances]) {
       const pos = trianglesOf(sel.groups.includes(id) ? groupFaces(id) : new Set([id]));
       if (!pos.length) continue;
       const b = new THREE.Box3().setFromBufferAttribute(new THREE.Float32BufferAttribute(pos, 3));
-      T.overlay.add(new THREE.Box3Helper(b, new THREE.Color(ACCENT)));
+      T.overlay.add(new THREE.Box3Helper(b, new THREE.Color(selColor)));
     }
     // what a click would do, shown on what it would do it to
     const tool = live.current.tool;
@@ -2498,6 +2541,8 @@ export default function Viewport(props: Props) {
     st.current.snap = sn;
     if (sn.from) t.current!.preview.add(polyline([sn.from, sn.p], sn.axis != null ? AXIS_COLORS[sn.axis] : 0x8a8ea0, false, true));
     if (sn.from2) t.current!.preview.add(polyline([sn.from2, sn.p], sn.axis2 != null ? AXIS_COLORS[sn.axis2] : 0x8a8ea0, false, true));
+    // the edge a Parallel or Extension snap follows (#520), in magenta like SketchUp's
+    if (sn.ref) t.current!.preview.add(polyline(sn.ref, PARALLEL_COLOR));
     const r = rect();
     const q = sn.p.clone().project(t.current!.camera);
     setHint({ x: (q.x * 0.5 + 0.5) * r.width, y: (-q.y * 0.5 + 0.5) * r.height, label: sn.label, kind: sn.kind });
@@ -2522,7 +2567,7 @@ export default function Viewport(props: Props) {
   }
 
   function axisColor(sn: Snap): number {
-    return sn.kind === "axis" && sn.axis != null ? AXIS_COLORS[sn.axis] : 0x1d1e24;
+    return sn.kind === "axis" && sn.axis != null ? AXIS_COLORS[sn.axis] : sn.kind === "parallel" ? PARALLEL_COLOR : 0x1d1e24;
   }
 
   async function run(cmd: Record<string, unknown>): Promise<Reply> {
@@ -4199,26 +4244,57 @@ export default function Viewport(props: Props) {
       L.onMeasure(tl(op.copy ? "menu.copy" : "vp.m.distance"), fmt(op.delta.length()));
       return;
     };
-    const moveRotate = ({ e, L, op }: MoveArgs<"rotate">) => {
-      const q = ray(e).intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(op.n, op.center), new THREE.Vector3());
-      if (!q) return;
+    /** Rotate's start or end point: a snapped point (endpoint, midpoint, on an edge…) laid into the turning plane, or
+     *  where the pointer meets that plane when nothing is near */
+    const rotatePoint = (E: InferEnv, e: { clientX: number; clientY: number }, op: { center: THREE.Vector3; n: THREE.Vector3 }): { p: THREE.Vector3; snap: Snap | null } | null => {
+      const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(op.n, op.center);
+      const sn = infer(E, e, { anchor: op.center });
+      if (sn.kind !== "face" && sn.kind !== "ground" && sn.kind !== "plane") {
+        const p = plane.projectPoint(sn.p, new THREE.Vector3());
+        if (p.distanceTo(op.center) > 1e-4) return { p, snap: sn };
+      }
+      const q = ray(e).intersectPlane(plane, new THREE.Vector3());
+      return q ? { p: q, snap: null } : null;
+    };
+    const moveRotate = ({ e, L, E, op }: MoveArgs<"rotate">) => {
+      // the start and end points snap like any other point (#515), then lie flat in the turning plane
+      const at = rotatePoint(E, e, op);
+      if (!at) return;
+      const q = at.p;
       const [u, v] = basis(op.n);
       const R = Math.max(0.5, q.distanceTo(op.center));
       const ring = Array.from({ length: 48 }, (_, i) => op.center.clone().addScaledVector(u, Math.cos((i / 48) * Math.PI * 2) * R).addScaledVector(v, Math.sin((i / 48) * Math.PI * 2) * R));
       T.preview.add(polyline(ring, 0x3e63dd, true));
+      if (at.snap) showSnap(at.snap);
+      else setHint(null);
       if (!op.ref) {
         T.preview.add(polyline([op.center, q], 0x8a8ea0));
+        setLive([]);
         L.onMeasure(tl("uv.angle"), tl("vp.m.clickStart"));
         return;
       }
       const a0 = op.ref.clone().sub(op.center);
       const a1 = q.clone().sub(op.center);
       let ang = THREE.MathUtils.radToDeg(Math.atan2(a0.clone().cross(a1).dot(op.n), a0.dot(a1)));
+      // free pointing rounds to 15° steps near them; a snapped point means exactly that point's angle
       const s15 = Math.round(ang / 15) * 15;
-      if (Math.abs(ang - s15) < 2.5) ang = s15;
+      if (!at.snap && Math.abs(ang - s15) < 2.5) ang = s15;
       op.angle = ang;
       T.preview.add(polyline([op.center, op.ref], 0x8a8ea0));
       T.preview.add(polyline([op.center, q], ACCENT));
+      // the angle swept, as an arc between the two arms, with its size on a tag where you're looking
+      const r0 = Math.min(a0.length(), a1.length(), R) * 0.4;
+      const from = a0.clone().normalize();
+      const side = op.n.clone().cross(from).normalize();
+      const sweep = THREE.MathUtils.degToRad(ang);
+      const steps = Math.max(2, Math.ceil(Math.abs(ang) / 5));
+      const arc = Array.from({ length: steps + 1 }, (_, i) => {
+        const t2 = (sweep * i) / steps;
+        return op.center.clone().addScaledVector(from, Math.cos(t2) * r0).addScaledVector(side, Math.sin(t2) * r0);
+      });
+      if (r0 > 1e-6) T.preview.add(polyline(arc, ACCENT));
+      const mid = op.center.clone().addScaledVector(from, Math.cos(sweep / 2) * r0 * 1.6).addScaledVector(side, Math.sin(sweep / 2) * r0 * 1.6);
+      setLive([{ p: mid, text: `${ang.toFixed(1)}°` }]);
       const c = op.center;
       if (op.ids.length) ghost(new THREE.Matrix4().makeTranslation(c.x, c.y, c.z).multiply(new THREE.Matrix4().makeRotationAxis(op.n, THREE.MathUtils.degToRad(ang))).multiply(new THREE.Matrix4().makeTranslation(-c.x, -c.y, -c.z)));
       // the protractor: the guide it will lay, long and dashed
@@ -4701,7 +4777,7 @@ export default function Viewport(props: Props) {
     const downProtractor = async ({ e, E, op }: DownArgs) => {
       if (op?.t === "rotate") {
         if (op.ref) return void (await commitRotate());
-        const q = ray(e).intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(op.n, op.center), new THREE.Vector3());
+        const q = rotatePoint(E, e, op)?.p;
         if (q && q.distanceTo(op.center) > 1e-4) op.ref = q;
         return;
       }
@@ -4714,7 +4790,7 @@ export default function Viewport(props: Props) {
       if (op?.t === "scale") return void (await commitScale());
       if (op?.t === "rotate") {
         if (op.ref) return void (await commitRotate());
-        const q = ray(e).intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(op.n, op.center), new THREE.Vector3());
+        const q = rotatePoint(E, e, op)?.p;
         if (q && q.distanceTo(op.center) > 1e-4) op.ref = q;
         return;
       }

@@ -500,6 +500,15 @@ function applyDelta(prev: Scene | undefined, d: Record<string, unknown>): Scene 
   out.patch = { baseRev: delta.base, tris: delta.tris, edges: delta.edges, soft: delta.soft, added: { positions: added.positions, colors: added.colors, backColors: added.backColors, pbr: added.pbr, triFace: added.triFace, edges: added.edges, softEdges: added.softEdges } } satisfies ScenePatch;
   return out as unknown as Scene;
 }
+/** The tab's model as a .sketchcraft file's text, for the browser's own autosave (#521); null on the desktop. */
+export async function browserSnapshot(): Promise<string | null> {
+  if (!inWasm) return null;
+  try {
+    return await ask<string | null>({ op: "snapshot" });
+  } catch {
+    return null;
+  }
+}
 /** the scene as bytes, from the desktop app, the dev bridge or the engine in the page's worker (the JSON `scene` stays for tests, MCP and the command line); `since`: the `srev` of the scene held, for only what changed */
 async function sceneBytes(since?: number): Promise<ArrayBuffer> {
   if (inTauri) return inOrder(() => invoke<ArrayBuffer>("scene_bin", { since: since ?? null }));
