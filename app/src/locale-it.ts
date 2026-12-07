@@ -1533,6 +1533,7 @@ export default {
   "app.cutHeight": "Altezza del taglio (digita un'altezza, Invio)",
   "app.matched": "Abbinata. Modella sopra la foto; orbita per uscire, fai clic su \"{name}\" in Viste per tornare.",
   "app.didntWork": "Non ha funzionato",
+  "app.working": "In corso…",
   "app.undid": "Annullata una modifica di {origin}",
   "app.redid": "Ripristinata una modifica di {origin}",
   "app.cantSave": "Impossibile salvare il modello: {error}",

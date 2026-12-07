@@ -41,29 +41,76 @@ export function styledEdges(seg: ArrayLike<number>, size: number, extend: boolea
   return out;
 }
 
-/** Normals averaged at every shared corner (for the profile outline). */
-export function averagedNormals(pos: ArrayLike<number>): Float32Array {
-  const acc = new Map<string, THREE.Vector3>();
-  const key = (i: number) => `${Math.round(pos[i] * 1e4)},${Math.round(pos[i + 1] * 1e4)},${Math.round(pos[i + 2] * 1e4)}`;
-  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
-  for (let t = 0; t < pos.length; t += 9) {
-    a.fromArray(pos, t);
-    b.fromArray(pos, t + 3);
-    c.fromArray(pos, t + 6);
-    const n = b.clone().sub(a).cross(c.clone().sub(a)).normalize();
-    for (let k = 0; k < 3; k++) {
-      const id = key(t + k * 3);
-      const v = acc.get(id);
-      if (v) v.add(n);
-      else acc.set(id, n.clone());
+/**
+ * Corners of a triangle soup that are at the same place (to 0.1 mm), as chains: `head[slot]` is the last corner at a place
+ * (or -1), `next[corner]` the one before it there. A hash table of numbers in typed arrays: the string-keyed Map this replaces
+ * was over a second of every rebuild of a model of 600,000 triangles (#559).
+ */
+function groupCorners(pos: ArrayLike<number>): { head: Int32Array; next: Int32Array; size: number } {
+  const nv = Math.floor(pos.length / 3);
+  const kx = new Float64Array(nv), ky = new Float64Array(nv), kz = new Float64Array(nv);
+  let size = 1024;
+  while (size < nv * 2) size *= 2;
+  const mask = size - 1;
+  const head = new Int32Array(size).fill(-1);
+  const next = new Int32Array(nv).fill(-1);
+  for (let v = 0; v < nv; v++) {
+    // (+ 0 turns a -0 into 0, as the text of the old key did)
+    const x = Math.round(pos[v * 3] * 1e4) + 0, y = Math.round(pos[v * 3 + 1] * 1e4) + 0, z = Math.round(pos[v * 3 + 2] * 1e4) + 0;
+    kx[v] = x;
+    ky[v] = y;
+    kz[v] = z;
+    let h = (Math.imul(x | 0, 73856093) ^ Math.imul(y | 0, 19349663) ^ Math.imul(z | 0, 83492791)) & mask;
+    for (;;) {
+      const r = head[h];
+      if (r < 0) {
+        head[h] = v;
+        break;
+      }
+      if (kx[r] === x && ky[r] === y && kz[r] === z) {
+        next[v] = r;
+        head[h] = v;
+        break;
+      }
+      h = (h + 1) & mask;
     }
   }
+  return { head, next, size };
+}
+
+/** Normals averaged at every shared corner (for the profile outline). */
+export function averagedNormals(pos: ArrayLike<number>): Float32Array {
+  const n = Math.floor(pos.length / 9);
+  const un = new Float32Array(n * 3);
+  for (let t = 0; t < n; t++) {
+    const o = t * 9;
+    const bx = pos[o + 3] - pos[o], by = pos[o + 4] - pos[o + 1], bz = pos[o + 5] - pos[o + 2];
+    const cx = pos[o + 6] - pos[o], cy = pos[o + 7] - pos[o + 1], cz = pos[o + 8] - pos[o + 2];
+    const fx = by * cz - bz * cy, fy = bz * cx - bx * cz, fz = bx * cy - by * cx;
+    const l = Math.hypot(fx, fy, fz);
+    if (l > 0) {
+      un[t * 3] = fx / l;
+      un[t * 3 + 1] = fy / l;
+      un[t * 3 + 2] = fz / l;
+    }
+  }
+  const { head, next, size } = groupCorners(pos);
   const out = new Float32Array(pos.length);
-  for (let v = 0; v < pos.length; v += 3) {
-    const n = acc.get(key(v))!.clone().normalize();
-    out[v] = n.x;
-    out[v + 1] = n.y;
-    out[v + 2] = n.z;
+  for (let h = 0; h < size; h++) {
+    if (head[h] < 0) continue;
+    let sx = 0, sy = 0, sz = 0;
+    for (let v = head[h]; v >= 0; v = next[v]) {
+      const u = Math.floor(v / 3) * 3;
+      sx += un[u];
+      sy += un[u + 1];
+      sz += un[u + 2];
+    }
+    const l = Math.hypot(sx, sy, sz) || 1;
+    for (let v = head[h]; v >= 0; v = next[v]) {
+      out[v * 3] = sx / l;
+      out[v * 3 + 1] = sy / l;
+      out[v * 3 + 2] = sz / l;
+    }
   }
   return out;
 }
@@ -74,46 +121,127 @@ export function averagedNormals(pos: ArrayLike<number>): Float32Array {
  * ground, cylinders), sharper corners keep the triangle's own (crisp boxes).
  */
 export function smoothNormals(pos: ArrayLike<number>): Float32Array {
-  const n = pos.length / 9;
+  // (typed arrays and a hash table of numbers, not strings and a Map: the same normals as the string-keyed version, see the test)
+  const n = Math.floor(pos.length / 9);
   const face = new Float32Array(n * 3);
-  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  const unit = new Float32Array(n * 3);
   for (let t = 0; t < n; t++) {
-    a.fromArray(pos, t * 9);
-    b.fromArray(pos, t * 9 + 3);
-    c.fromArray(pos, t * 9 + 6);
+    const o = t * 9;
+    const bx = pos[o + 3] - pos[o], by = pos[o + 4] - pos[o + 1], bz = pos[o + 5] - pos[o + 2];
+    const cx = pos[o + 6] - pos[o], cy = pos[o + 7] - pos[o + 1], cz = pos[o + 8] - pos[o + 2];
     // not normalized: bigger triangles count more in the average
-    const f = b.sub(a).cross(c.sub(a));
-    face[t * 3] = f.x;
-    face[t * 3 + 1] = f.y;
-    face[t * 3 + 2] = f.z;
+    const fx = by * cz - bz * cy, fy = bz * cx - bx * cz, fz = bx * cy - by * cx;
+    face[t * 3] = fx;
+    face[t * 3 + 1] = fy;
+    face[t * 3 + 2] = fz;
+    const l = Math.hypot(fx, fy, fz);
+    if (l > 0) {
+      unit[t * 3] = fx / l;
+      unit[t * 3 + 1] = fy / l;
+      unit[t * 3 + 2] = fz / l;
+    }
   }
-  const key = (i: number) => `${Math.round(pos[i] * 1e4)},${Math.round(pos[i + 1] * 1e4)},${Math.round(pos[i + 2] * 1e4)}`;
-  const at = new Map<string, number[]>();
-  for (let v = 0; v < n * 3; v++) {
-    const k = key(v * 3);
-    const l = at.get(k);
-    if (l) l.push(v);
-    else at.set(k, [v]);
-  }
+  const { head, next, size } = groupCorners(pos);
   const out = new Float32Array(n * 9);
   const cos = Math.cos((35 * Math.PI) / 180);
-  const own = new THREE.Vector3(), other = new THREE.Vector3(), sum = new THREE.Vector3();
-  for (const corners of at.values()) {
-    for (const v of corners) {
-      const t = Math.floor(v / 3);
-      own.fromArray(face, t * 3);
-      const ownN = own.clone().normalize();
-      sum.set(0, 0, 0);
-      for (const w of corners) {
-        other.fromArray(face, Math.floor(w / 3) * 3);
-        if (other.clone().normalize().dot(ownN) > cos) sum.add(other);
+  // a place where many triangles meet (the middle of a fan, a corner of a big floor cut into triangles) mostly has the same few
+  // directions over and over: those are added up once, not once for every pair of triangles
+  const MAX_KINDS = 48;
+  const kx = new Float32Array(MAX_KINDS), ky = new Float32Array(MAX_KINDS), kz = new Float32Array(MAX_KINDS);
+  const fx = new Float64Array(MAX_KINDS), fy = new Float64Array(MAX_KINDS), fz = new Float64Array(MAX_KINDS);
+  const rx = new Float64Array(MAX_KINDS), ry = new Float64Array(MAX_KINDS), rz = new Float64Array(MAX_KINDS);
+  for (let h = 0; h < size; h++) {
+    if (head[h] < 0) continue;
+    let count = 0;
+    for (let v = head[h]; v >= 0 && count < 9; v = next[v]) count++;
+    if (count > 8) {
+      let kinds = 0;
+      let over = false;
+      const kindOf = (t: number) => {
+        const ux = unit[t * 3], uy = unit[t * 3 + 1], uz = unit[t * 3 + 2];
+        for (let k = 0; k < kinds; k++) if (Math.abs(kx[k] - ux) < 1e-4 && Math.abs(ky[k] - uy) < 1e-4 && Math.abs(kz[k] - uz) < 1e-4) return k;
+        if (kinds === MAX_KINDS) return -1;
+        kx[kinds] = ux;
+        ky[kinds] = uy;
+        kz[kinds] = uz;
+        fx[kinds] = fy[kinds] = fz[kinds] = 0;
+        return kinds++;
+      };
+      for (let v = head[h]; v >= 0; v = next[v]) {
+        const t = Math.floor(v / 3);
+        const k = kindOf(t);
+        if (k < 0) {
+          over = true;
+          break;
+        }
+        fx[k] += face[t * 3];
+        fy[k] += face[t * 3 + 1];
+        fz[k] += face[t * 3 + 2];
       }
-      if (sum.lengthSq() < 1e-30) sum.copy(own);
-      sum.normalize();
-      out[v * 3] = sum.x;
-      out[v * 3 + 1] = sum.y;
-      out[v * 3 + 2] = sum.z;
+      if (!over) {
+        for (let k = 0; k < kinds; k++) {
+          let sx = 0, sy = 0, sz = 0;
+          for (let j = 0; j < kinds; j++) {
+            if (kx[j] * kx[k] + ky[j] * ky[k] + kz[j] * kz[k] > cos) {
+              sx += fx[j];
+              sy += fy[j];
+              sz += fz[j];
+            }
+          }
+          if (sx * sx + sy * sy + sz * sz < 1e-30) {
+            sx = kx[k];
+            sy = ky[k];
+            sz = kz[k];
+          }
+          const l = Math.hypot(sx, sy, sz) || 1;
+          rx[k] = sx / l;
+          ry[k] = sy / l;
+          rz[k] = sz / l;
+        }
+        for (let v = head[h]; v >= 0; v = next[v]) {
+          const k = kindOf(Math.floor(v / 3));
+          out[v * 3] = rx[k];
+          out[v * 3 + 1] = ry[k];
+          out[v * 3 + 2] = rz[k];
+        }
+        continue;
+      }
     }
+    for (let v = head[h]; v >= 0; v = next[v]) {
+      const t = Math.floor(v / 3);
+      const ox = unit[t * 3], oy = unit[t * 3 + 1], oz = unit[t * 3 + 2];
+      let sx = 0, sy = 0, sz = 0;
+      for (let w = head[h]; w >= 0; w = next[w]) {
+        const u = Math.floor(w / 3) * 3;
+        if (unit[u] * ox + unit[u + 1] * oy + unit[u + 2] * oz > cos) {
+          sx += face[u];
+          sy += face[u + 1];
+          sz += face[u + 2];
+        }
+      }
+      if (sx * sx + sy * sy + sz * sz < 1e-30) {
+        sx = face[t * 3];
+        sy = face[t * 3 + 1];
+        sz = face[t * 3 + 2];
+      }
+      const l = Math.hypot(sx, sy, sz) || 1;
+      out[v * 3] = sx / l;
+      out[v * 3 + 1] = sy / l;
+      out[v * 3 + 2] = sz / l;
+    }
+  }
+  return out;
+}
+
+/** A colour per triangle (3 numbers) as one per corner (9): no array made for each corner, which was most of a rebuild's colour time on a big model (#559). */
+export function cornerColors(c: ArrayLike<number>): Float32Array {
+  const n = Math.floor(c.length / 3);
+  const out = new Float32Array(n * 9);
+  for (let t = 0; t < n; t++) {
+    const r = c[t * 3], g = c[t * 3 + 1], b = c[t * 3 + 2], o = t * 9;
+    out[o] = out[o + 3] = out[o + 6] = r;
+    out[o + 1] = out[o + 4] = out[o + 7] = g;
+    out[o + 2] = out[o + 5] = out[o + 8] = b;
   }
   return out;
 }

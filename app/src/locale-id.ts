@@ -1533,6 +1533,7 @@ export default {
   "app.cutHeight": "Tinggi potong (ketik tinggi, Enter)",
   "app.matched": "Cocok. Model di atas foto; orbit untuk keluar, klik \"{name}\" di Tampilan untuk kembali.",
   "app.didntWork": "Itu tidak berhasil",
+  "app.working": "Memproses…",
   "app.undid": "Perubahan oleh {origin} diurungkan",
   "app.redid": "Perubahan oleh {origin} diulangi",
   "app.cantSave": "Tidak dapat menyimpan model Anda: {error}",

@@ -200,6 +200,9 @@ export interface Scene {
   srev?: number;
   /** set when this scene came as a delta from the one before it */
   patch?: ScenePatch;
+  /** set when the engine said this scene draws exactly what the one before it (`sameBase`) did: only where the person works moved (Edit, Close, #559) */
+  same?: boolean;
+  sameBase?: number;
   /** the parts are laid out flat to look at; null or absent: the model as it is */
   laid_out?: LaidOut | null;
   /** who made the step Undo would take back / Redo would do again: "you", "plugin “X”", "an agent" */
@@ -460,6 +463,7 @@ export function decodeScene(buf: ArrayBuffer, prev?: Scene): Scene {
   }
   scene.edgeList = edgeList;
   if (scene.delta) return applyDelta(prev, scene);
+  if (scene.same) return applySame(prev, scene);
   attachInstanced(scene);
   return scene as unknown as Scene;
 }
@@ -477,6 +481,24 @@ function mergeRows<T extends { id: number }>(prev: T[], remove: Set<number>, row
   }
   while (r < rows.length) out.push(rows[r++]);
   return out;
+}
+
+/** What a "same drawing" scene carries (core/src/scene.rs `context_head`, live.rs `decorate`): taken onto the scene before it, or dropped when it is not there. */
+const SAME_KEYS = ["activeGroup", "editing", "editTransform", "axes", "doc", "laid_out", "anim_at", "read_only", "undo_origin", "redo_origin", "notice", "notice_repair"];
+
+/** The scene after the engine said the drawing did not change (only the open group moved): the one held, with the small things the engine sent (#559). */
+function applySame(prev: Scene | undefined, d: Record<string, unknown>): Scene {
+  if (!prev || prev.srev !== d.base) throw new Error("the scene this follows is not the one held");
+  const out: Record<string, unknown> = { ...(prev as unknown as Record<string, unknown>) };
+  for (const k of SAME_KEYS) {
+    if (k in d) out[k] = d[k];
+    else delete out[k];
+  }
+  out.srev = d.srev;
+  out.patch = undefined;
+  out.same = true;
+  out.sameBase = d.base;
+  return out as unknown as Scene;
 }
 
 /** The scene after a delta (core/src/scene.rs `delta`, #34): `d` is what was decoded (the small rest of the scene whole, the inserted data in the lists' own names, the changed faces and edges), `prev` the scene it follows. */

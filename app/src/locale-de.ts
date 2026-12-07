@@ -1533,6 +1533,7 @@ export default {
   "app.cutHeight": "Schnitthöhe (Höhe eingeben, Eingabe)",
   "app.matched": "Abgeglichen. Modellieren Sie über dem Foto; per Orbit verlassen, \"{name}\" unter Ansichten anklicken, um zurückzukehren.",
   "app.didntWork": "Das hat nicht funktioniert",
+  "app.working": "Arbeite …",
   "app.undid": "Änderung von {origin} rückgängig gemacht",
   "app.redid": "Änderung von {origin} wiederhergestellt",
   "app.cantSave": "Ihr Modell konnte nicht gespeichert werden: {error}",
