@@ -321,7 +321,14 @@ await story('the Model panel: a modeler\'s panel, typed values', async () => {
   await field(1, 'Z').press('Enter');
   let b = await settle((b) => near(b[2][1] - b[2][0], 0.6, 0.002));
   check(near(b[2][1] - b[2][0], 0.6, 0.002) && near(b[0][1] - b[0][0], 1, 0.002), `Size Z "0.6" Enter: 60 cm tall, still 1 m long (${(b[2][1] - b[2][0]).toFixed(3)})`);
-  await field(0, 'X').fill('2');
+  // the panel reads the model back after the last Enter and rewrites its fields: wait for it (Size Z shows 0.6) before typing the next
+  // value, and for the typed value to still be there when Enter is pressed (a slow runner reread between the two)
+  await p.waitForFunction(() => (document.querySelectorAll('.model-transform .channels .channel input')[5]?.value ?? '').startsWith('0.6'), null, { timeout: 10000 }).catch(() => {});
+  for (let i = 0; i < 5; i++) {
+    await field(0, 'X').fill('2');
+    if ((await field(0, 'X').inputValue()).startsWith('2')) break;
+    await wait(200);
+  }
   await field(0, 'X').press('Enter');
   b = await settle((b) => near(b[0][0], 2, 0.002));
   check(near(b[0][0], 2, 0.002), `Position X "2" Enter: its corner moves to x = 2 (${b[0][0].toFixed(3)})`);

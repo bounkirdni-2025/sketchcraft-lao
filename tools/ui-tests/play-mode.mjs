@@ -141,9 +141,19 @@ check((await p.locator('.toolbar, .tools').first().count()) >= 0 && (await p.loc
 
 // 5. the keys are Play's: W walks (and does not pick a tool)
 const toolBefore = await p.evaluate(() => window.__sketchcraftLive.current.tool);
+// (the step is a metre long: a slow runner polling now and then can miss the walk over it, so the page itself notes the highest the body got)
+await p.evaluate(() => {
+  window.__maxZ = 0;
+  window.__zWatch = setInterval(() => {
+    const s = window.__sketchcraftPlay;
+    if (s) window.__maxZ = Math.max(window.__maxZ, s.body.z);
+  }, 10);
+});
 await p.keyboard.down('w');
 check(await until(async () => (await play((s) => s.body.x)) > -3), 'W walks forward');
-check(await until(async () => (await play((s) => s.body.z)) > 0.25 && (await play((s) => s.body.z)) < 0.35), 'it climbs the 0.3 m step', String(await play((s) => s.body.z)));
+check(await until(async () => (await play((s) => s.body.x)) > 3.5), 'it walks on past the step');
+const maxZ = await p.evaluate(() => (clearInterval(window.__zWatch), window.__maxZ));
+check(maxZ > 0.25 && maxZ < 0.35, 'it climbs the 0.3 m step', String(maxZ));
 check((await p.evaluate(() => window.__sketchcraftLive.current.tool)) === toolBefore, 'the keys did not switch tools');
 
 // 6. the trigger shows its message

@@ -112,6 +112,13 @@ try {
   check(s.expansions === 0, `without expanding the scene (${s.expansions}) ${s.expansions ? s.why : ''}`);
   const near = await state();
   check(near.stats.full > 0 && near.stats.culled > 0, `from close in, near copies draw in full (${near.stats.full}) and copies out of view are not drawn (${near.stats.culled})`);
+  // the page holds the scene now, so the engine answers the next ask with "the drawing did not change": the scene read again is still whole
+  const again = await p.evaluate(async () => {
+    const a = await window.__sketchcraftLoadScene();
+    const b = await window.__sketchcraftLoadScene();
+    return [a?.positions?.length / 9, b?.positions?.length / 9];
+  });
+  check(again[0] === want && again[1] === want, `read again, the scene still holds every triangle (${again.join(', ')} of ${want})`);
   await p.keyboard.press('Escape');
   await p.mouse.click(5, 5);
 
