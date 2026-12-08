@@ -9,7 +9,7 @@
 //     (against a dev page that runs the browser engine itself: VITE_ENGINE=wasm npx vite --port 8091)
 import { feel } from './feel-lib.mjs';
 
-const { p, X, scene, until, near, zTop, camera, iso, px, move, click, key, type, activeTool, fresh, story, instances, check, wait, done } = await feel();
+const { p, X, scene, until, near, zTop, camera, iso, px, move, click, key, type, activeTool, fresh, story, instances, check, wait, done, openDisplay, withDisplay } = await feel();
 
 /** drag a selection box from a to b (left to right: a window, only what is wholly inside) */
 const box = async (a, b) => {
@@ -88,7 +88,7 @@ await story('a chess board: a board, a dark tile, 32 copies', async () => {
   s = await until((s) => s.faces.length >= 12);
   check(s.faces.length === 12, `R and P again: a thin tile beside the board (${s.faces.length} faces in all)`);
   await key('b');
-  await p.locator('.swatches .swatch').nth(14).click(); // a dark swatch
+  await withDisplay(() => p.locator('.swatches .swatch').nth(14).click()); // a dark swatch (Paint is in Window > Display settings now)
   await click([0.525, 0.025, 0.003]);
   s = await scene();
   const dark = s.faces.find((f) => f.outer.every((v) => near(v[2], 0.003, 0.0005) && v[0] > 0.49));
@@ -146,13 +146,13 @@ await story('texture it: a picture of your own on the board', async () => {
     return c.toDataURL('image/png').split(',')[1];
   });
   const before = (await scene()).materials?.length ?? 0;
+  await openDisplay();
   await p.locator('.swatch.add + input[type=file]').first().setInputFiles({ name: 'Walnut.png', mimeType: 'image/png', buffer: Buffer.from(wood, 'base64') });
   const s0 = await until((s) => (s.materials?.length ?? 0) > before, 4000);
   const mat = (s0.materials ?? []).find((m) => /walnut/i.test(m.name));
   check(!!mat, `the Textures panel's + takes a picture and makes it a material (${mat?.name ?? 'none'})`);
-  // in the Model workspace paint is folded away while something is picked: open it, as a user would
-  if (await p.locator('.model-paint:not([open]) > summary').count()) await p.locator('.model-paint > summary').click();
   await p.locator('.swatch.texture').last().click();
+  await p.keyboard.press('Escape');
   await key('b');
   await click([0.325, 0.375, 0.03]); // a light square of the board's top (the dark ones are the tiles)
   const s = await scene();
@@ -300,6 +300,7 @@ await story('the Model panel: a modeler\'s panel, typed values', async () => {
   check(leftW < 1, `the Model workspace has no navigation panel on the left: the model gets the room (${Math.round(leftW)} px)`);
   await key('Space');
   await click([0.5, 0.25, 0.25]);
+  await p.getByTestId('cb-tab-attributes').click(); // the Position / Size / Turn panel sits under the Attributes tab now
   const panel = p.locator('.model-transform');
   check((await panel.count()) === 1, 'click the block: the right panel shows its Transform');
   check((await p.locator('.model-paint[open]').count()) === 0, 'paint and textures are folded away (Model is for modeling)');
@@ -320,7 +321,14 @@ await story('the Model panel: a modeler\'s panel, typed values', async () => {
   await field(1, 'Z').press('Enter');
   let b = await settle((b) => near(b[2][1] - b[2][0], 0.6, 0.002));
   check(near(b[2][1] - b[2][0], 0.6, 0.002) && near(b[0][1] - b[0][0], 1, 0.002), `Size Z "0.6" Enter: 60 cm tall, still 1 m long (${(b[2][1] - b[2][0]).toFixed(3)})`);
-  await field(0, 'X').fill('2');
+  // the panel reads the model back after the last Enter and rewrites its fields: wait for it (Size Z shows 0.6) before typing the next
+  // value, and for the typed value to still be there when Enter is pressed (a slow runner reread between the two)
+  await p.waitForFunction(() => (document.querySelectorAll('.model-transform .channels .channel input')[5]?.value ?? '').startsWith('0.6'), null, { timeout: 10000 }).catch(() => {});
+  for (let i = 0; i < 5; i++) {
+    await field(0, 'X').fill('2');
+    if ((await field(0, 'X').inputValue()).startsWith('2')) break;
+    await wait(200);
+  }
   await field(0, 'X').press('Enter');
   b = await settle((b) => near(b[0][0], 2, 0.002));
   check(near(b[0][0], 2, 0.002), `Position X "2" Enter: its corner moves to x = 2 (${b[0][0].toFixed(3)})`);
@@ -389,7 +397,7 @@ await story('Four Views: draw in Top, push in Perspective', async () => {
   await viewButton('Top');
   // the regression from #349's review: click the bottom-right pane, press a view: that pane changes, not the top-left
   // (the way up to the view bar crosses the top panes)
-  const br = inPane(3, 0.9, 0.9);
+  const br = inPane(3, 0.7, 0.6); // (the Value box sits in the pane's bottom-right corner)
   await p.mouse.click(br[0], br[1]);
   await viewButton('Top');
   let names = await p.locator('.quad-pane span').allTextContents();
@@ -398,7 +406,7 @@ await story('Four Views: draw in Top, push in Perspective', async () => {
   await viewButton('Right');
   // Fit in each flat pane frames the box, square on (never tilted)
   for (const i of [0, 2, 3]) {
-    const q = inPane(i, 0.9, 0.9);
+    const q = inPane(i, 0.7, 0.6);
     await p.mouse.click(q[0], q[1]);
     await viewButton('Fit');
   }

@@ -18,8 +18,10 @@ function fingerprint(t: string): string {
   return `${t.length}.${(h >>> 0).toString(36)}`;
 }
 
-export function usePlugins({ sel, scene, tool, setTool, say, sayAs, runForPlugin, refresh }: {
+export function usePlugins({ sel, setSel, scene, tool, setTool, say, sayAs, runForPlugin, refresh, appCommand }: {
   sel: Sel;
+  /** a plugin's ctx.select: highlights what it names (the model is not touched) */
+  setSel: (s: Sel) => void;
   scene: Scene | null;
   tool: Tool;
   setTool: (t: Tool | ((t: Tool) => Tool)) => void;
@@ -27,6 +29,8 @@ export function usePlugins({ sel, scene, tool, setTool, say, sayAs, runForPlugin
   sayAs: (plugin: Plugin, t: string, bad?: boolean, undo?: boolean) => void;
   runForPlugin: (cmd: Record<string, unknown>, plugin?: Plugin) => Promise<Reply>;
   refresh: () => Promise<void>;
+  /** a command the app does itself (Play mode takes over the view, which a plugin can't): true when it took it */
+  appCommand?: (pluginId: string, commandId: string) => boolean;
 }) {
   const [plugins, setPlugins] = useState<PluginList>({ dir: "", plugins: [], problems: [] });
   const [pluginShown, setPluginShown] = useState<{ result: PluginResult; plugin: Plugin } | null>(null);
@@ -130,7 +134,7 @@ export function usePlugins({ sel, scene, tool, setTool, say, sayAs, runForPlugin
       ...sel.faces.map((id) => ({ id, name: "", kind: "face" })),
     ];
     // the script may read the model as it is now (faces, groups); one read serves every round
-    const model = modelForRuby(await execPlugin({ cmd: "faces", outlines: true }, plugin.name).catch(() => null), await execPlugin({ cmd: "info" }, plugin.name).catch(() => null));
+    const model = modelForRuby(await execPlugin({ cmd: "faces", outlines: true }, plugin.id).catch(() => null), await execPlugin({ cmd: "info" }, plugin.id).catch(() => null));
     for (let round = 0; round < 12; round++) {
       const r = await runRuby(plugin, { item, answers, selection, model });
       if (r.need) {
@@ -167,7 +171,7 @@ export function usePlugins({ sel, scene, tool, setTool, say, sayAs, runForPlugin
             break;
           }
           // Ruby's recorded commands are plugin commands too: same limits as JavaScript plugins
-          const res = await execPlugin(cmd, plugin.name);
+          const res = await execPlugin(cmd, plugin.id);
           if (!res.ok) {
             failed = `step ${i + 1} (${cleanLabel(cmd.cmd, 40)}): ${cleanLabel(res.error, 300)}`;
             break;
@@ -190,6 +194,7 @@ export function usePlugins({ sel, scene, tool, setTool, say, sayAs, runForPlugin
   };
 
   const runPluginCommand = (plugin: Plugin, commandId: string) => {
+    if (!plugin.builtin && !plugin.ruby && appCommand?.(plugin.id, commandId)) return Promise.resolve();
     if (plugin.ruby) return runRubyCommand(plugin, Number(commandId));
     const c = plugin.commands.find((x) => x.id === commandId);
     if (c?.tool) return startTool(plugin, commandId, c.label);
@@ -200,6 +205,7 @@ export function usePlugins({ sel, scene, tool, setTool, say, sayAs, runForPlugin
       run: (cmd) => runForPlugin(cmd, plugin),
       show: (result, pl) => setPluginShown({ result, plugin: pl }),
       toast: (t, bad, undo) => sayAs(plugin, t, bad, undo),
+      select: (s) => setSel(s),
       t: tr,
       running: (r, on) => setRunningPlugins((l) => (on ? [...l, r] : l.filter((x) => x !== r))),
       ask: (form, pl, stop) =>

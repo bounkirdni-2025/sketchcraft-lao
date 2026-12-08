@@ -5,8 +5,14 @@ on:
   push:
     branches: [develop, staging, main]
   pull_request:
-  # The release workflow runs these same checks before building anything.
+  # The release workflow runs these same checks before building anything. When CI already passed on main for the
+  # tagged commit (the usual case), it says so with already_green, and the long jobs (engine tests, browser suites,
+  # arm64) aren't run a second time; the audit still runs, as advisories come out every day.
   workflow_call:
+    inputs:
+      already_green:
+        type: boolean
+        default: false
   # By hand (Actions › CI › Run workflow, or `gh workflow run ci.yml --ref <branch>`): the fast jobs plus
   # the Linux arm64 build, on any branch.
   workflow_dispatch:
@@ -22,6 +28,7 @@ permissions:
 
 jobs:
   test:
+    if: ${{ !inputs.already_green }}
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -47,7 +54,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@263313d2989f864a2b8613f97277288638e7d8f8 # rust 1.99.1 (its version branch)
       - name: Engine tests
         run: cargo test --locked -p sketchcraft-core
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
       # no install scripts: nothing in the app's dependencies needs to run code on install
@@ -81,9 +88,9 @@ jobs:
   ui-suites:
     name: ui-suites (${{ matrix.shard }}/3)
     if: >-
-      github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/main' ||
+      !inputs.already_green && (github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/main' ||
       startsWith(github.ref, 'refs/tags/') ||
-      github.base_ref == 'staging' || github.base_ref == 'main'
+      github.base_ref == 'staging' || github.base_ref == 'main')
     runs-on: ubuntu-22.04
     timeout-minutes: 40
     strategy:
@@ -99,7 +106,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@263313d2989f864a2b8613f97277288638e7d8f8 # rust 1.99.1 (its version branch)
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
       - name: Release engine
@@ -114,8 +121,15 @@ jobs:
           node "$RUNNER_TEMP/pw/node_modules/playwright-core/cli.js" install --with-deps chromium
           echo "SKETCHCRAFT_PLAYWRIGHT=$RUNNER_TEMP/pw" >> "$GITHUB_ENV"
       # the flipbook suite exports an MP4 (the engine runs ffmpeg) and measures what came out with ffprobe
+      # (#474: once it hung in apt until the job's 40-minute limit) a few minutes at most per try, and three tries
       - name: ffmpeg
-        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg
+        timeout-minutes: 12
+        run: |
+          for i in 1 2 3; do
+            timeout 240 sudo apt-get update -qq && timeout 240 sudo apt-get install -y --no-install-recommends ffmpeg && exit 0
+            echo "ffmpeg install try $i failed; trying again"; sleep 10
+          done
+          exit 1
       - name: Browser suites
         env:
           SKETCHCRAFT_TRACE_DIR: ${{ runner.temp }}/ui-traces
@@ -148,7 +162,7 @@ jobs:
   ui-tests:
     needs: ui-suites
     if: >-
-      always() && (github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/main' ||
+      always() && !inputs.already_green && (github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/main' ||
       startsWith(github.ref, 'refs/tags/') ||
       github.base_ref == 'staging' || github.base_ref == 'main')
     runs-on: ubuntu-22.04
@@ -167,10 +181,10 @@ jobs:
   # read-only token.
   linux-arm64:
     if: >-
-      github.event_name == 'workflow_dispatch' ||
+      !inputs.already_green && (github.event_name == 'workflow_dispatch' ||
       github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/main' ||
       startsWith(github.ref, 'refs/tags/') ||
-      github.base_ref == 'staging' || github.base_ref == 'main'
+      github.base_ref == 'staging' || github.base_ref == 'main')
     runs-on: ubuntu-22.04-arm
     permissions:
       contents: read
@@ -185,7 +199,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@263313d2989f864a2b8613f97277288638e7d8f8 # rust 1.99.1 (its version branch)
       - name: Engine tests (arm64)
         run: cargo test --locked -p sketchcraft-core
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
       - name: App dependencies
@@ -251,7 +265,7 @@ jobs:
             echo "::error::a commit names an AI assistant as a co-author. Remove the Co-authored-by line (git commit --amend, or git rebase -i) and push again; see CONTRIBUTING.md"
             exit 1
           fi
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
       - name: Lockfiles only name the public registries

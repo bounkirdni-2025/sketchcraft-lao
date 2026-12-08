@@ -146,6 +146,15 @@
   }
 }
 
+/* the Animate tab and its Key menu came later: at 1500px on Linux the last menu ran under the Model tab, so the name goes up to 1600px
+   too (from 1441px: the 1440px pictures of the product name stay) */
+@media (min-width: 1441px) and (max-width: 1600px) {
+  .topbar .brand-name,
+  .topbar .brand > .sep {
+    display: none;
+  }
+}
+
 /* at 1280px the workspace switch (five workspaces since Arch came in) starts where the eighth menu ended */
 @media (max-width: 1280px) {
   .menubar-item > button {

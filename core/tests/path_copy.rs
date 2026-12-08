@@ -108,3 +108,50 @@ fn place_without_the_new_fields_is_unchanged() {
     let a = run(&mut e, json!({"cmd":"place","component":"Post","at":[1,2,3],"rotate":45}));
     assert!(transform(&e, &a).transform_point3(DVec3::ZERO).distance(DVec3::new(1.0, 2.0, 3.0)) < 1e-9);
 }
+
+#[test]
+fn place_many_places_each_spot_tilted_turned_and_sized() {
+    let mut e = Engine::new();
+    let def = post(&mut e);
+    let count = |e: &mut Engine| run(e, json!({"cmd":"info"}))["instances"].as_array().unwrap().len();
+    let before = count(&mut e);
+    let r = run(&mut e, json!({"cmd":"place_many","component":def,"center":true,"spots":[
+        {"at":[10,0,0]},
+        {"at":[20,0,0],"scale":2.0},
+        {"at":[30,0,0],"up":[1,0,0],"rotate":45.0},
+    ]}));
+    assert_eq!(r["placed"], 3);
+    let ids: Vec<u32> = r["instances"].as_array().unwrap().iter().map(|v| v.as_u64().unwrap() as u32).collect();
+    // the plain one: the middle of the footprint (0.5, 0.5) sits on the point
+    let t0 = e.model.instances[&ids[0]].transform;
+    assert!(t0.transform_point3(DVec3::new(0.5, 0.5, 0.0)).distance(DVec3::new(10.0, 0.0, 0.0)) < 1e-9);
+    // the second is twice the size about that point: the top (2 high) reaches 4
+    let t1 = e.model.instances[&ids[1]].transform;
+    assert!(t1.transform_point3(DVec3::new(0.5, 0.5, 2.0)).distance(DVec3::new(20.0, 0.0, 4.0)) < 1e-9);
+    // the third has its blue axis along +X
+    let t2 = e.model.instances[&ids[2]].transform;
+    let top = t2.transform_point3(DVec3::new(0.5, 0.5, 2.0));
+    assert!(top.distance(DVec3::new(32.0, 0.0, 0.0)) < 1e-9, "{top}");
+    assert_eq!(count(&mut e), before + 3);
+    // bad input is refused and nothing is placed
+    for bad in [json!({"at":[0,0,0],"scale":0.0}), json!({"at":[0,0,0],"scale":-1.0})] {
+        let r = e.exec_json(&json!({"cmd":"place_many","component":def,"spots":[bad]}).to_string());
+        assert_eq!(r["ok"], false, "{r}");
+    }
+    let r = e.exec_json(&json!({"cmd":"place_many","component":def,"spots":vec![json!({"at":[0,0,0]}); 5001]}).to_string());
+    assert_eq!(r["ok"], false);
+    assert_eq!(count(&mut e), before + 3);
+    // a plugin may use it
+    assert!(sketchcraft::policy::permits(&sketchcraft::policy::Caller::Plugin, "place_many"));
+}
+
+#[test]
+fn faces_say_which_tag_their_group_has() {
+    let mut e = Engine::new();
+    let g = run(&mut e, json!({"cmd":"begin_group","name":"Path"}));
+    run(&mut e, json!({"cmd":"rect","from":[0,0,0],"to":[1,1,0]}));
+    run(&mut e, json!({"cmd":"end_group"}));
+    run(&mut e, json!({"cmd":"tag","ids":[g["group"]],"tag":"Paths"}));
+    let f = run(&mut e, json!({"cmd":"faces"}));
+    assert_eq!(f["faces"][0]["tag"], "Paths", "{f}");
+}

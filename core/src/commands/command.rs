@@ -21,8 +21,14 @@ pub enum Command {
     Polygon { points: Vec<[f64; 3]> },
     /// Many planar polygons in one command (a map's roads, a terrain's pieces): `items`, each a list of points. Answers
     /// `faces` in the same order, null for one that couldn't be made (too few points, not flat, no area), and how many
-    /// `failed`. At most 20,000.
-    Polygons { items: Vec<Vec<[f64; 3]>> },
+    /// `failed`. At most 20,000. With `exact`, each is made as given: its winding kept (a flat face looking down stays
+    /// looking down, so a closed shell built from outward-wound faces stays whole) and never cut into a coplanar face
+    /// beside it, so it is for building a complete shell in one go.
+    Polygons {
+        items: Vec<Vec<[f64; 3]>>,
+        #[serde(default)]
+        exact: bool,
+    },
     /// Connected lines; if the last point closes the loop, a face is made.
     Line { points: Vec<[f64; 3]> },
     /// Circle (or regular polygon with few `segments`) as a face.
@@ -192,6 +198,23 @@ pub enum Command {
     Copy { group: Id, by: [f64; 3], #[serde(default)] name: Option<String> },
     /// Counts, bounds, groups, materials.
     Info,
+    /// Read-only: what is in the model, object by object, for the Quantities plugin: every group, component placement
+    /// and the loose geometry, with `area` (m², all faces), `materials` (area by material name, "" for none),
+    /// `edge_length` (m, soft edges left out), `solid` and `volume` (m³, only when `solid`: closed shells, never a guess),
+    /// `tag` (the innermost tagged owner around it), `component` (a placement's component name) and `top` (the top-level
+    /// group it sits in). `ids` (groups, which take what is in them, and placements) limit it; none: the whole model.
+    /// Hidden things are left out.
+    Quantities {
+        #[serde(default)]
+        ids: Vec<Id>,
+    },
+    /// A small text a plugin keeps in the model (its settings), by plugin id: saved with the file and undone with it.
+    /// With `value` it stores that (an empty text clears it, at most 64 KB); without, it reads. Replies `{ "value": ... }`.
+    PluginData {
+        plugin: String,
+        #[serde(default)]
+        value: Option<String>,
+    },
     /// Each part's true size (along its own faces, so a turned board reads
     /// right): `ids` (groups or components), or every leaf group and component.
     Parts {
@@ -336,6 +359,15 @@ pub enum Command {
         /// tip it up along its own red axis by this many degrees (after `rotate`), about the point on `at`
         #[serde(default)]
         tilt: f64,
+    },
+    /// Many placements of one component at once (the Scatter plugin), at most 5000: each spot is `{at, up?, rotate?,
+    /// scale?}`: a point, the way its blue axis points (a surface normal; straight up if left out), a turn about that
+    /// in degrees, and a size factor. With `center`, each sits by the middle of its footprint.
+    PlaceMany {
+        component: Value,
+        spots: Vec<PlaceSpot>,
+        #[serde(default)]
+        center: bool,
     },
     /// The points of a chain of connected edges, in order (an arc or a curve is many short edges), and whether the
     /// chain comes back to its start.
@@ -948,6 +980,10 @@ pub enum Command {
         at: [f64; 3],
         #[serde(default)]
         name: Option<String>,
+        /// the person opened the file as the model (File > Open): its top level lands at the top level, not inside a
+        /// group named after the file (#564). Importing into an open model keeps the group.
+        #[serde(default)]
+        top_level: bool,
     },
     /// Solid tools on closed groups / components: union, subtract,
     /// intersect, trim, split, outer_shell. Subtract and trim: the first
@@ -1156,6 +1192,14 @@ pub enum Command {
         tag: Option<String>,
         #[serde(default)]
         by: String,
+    },
+    /// Read-only: what is in the open group (or the model), for a plugin that filters or widens a selection: `faces`
+    /// (`id`, `area`, `material`, `tag`: its group's), `edges` (`id`, `length`, `curve`), `groups` (`id`, `name`, `tag`)
+    /// and `instances` (`id`, `name`, `component`, `tag`). Hidden things and soft edges are left out. `kinds` limits it to
+    /// some of those lists; each list stops at 100,000 (`truncated` names those that were cut).
+    Entities {
+        #[serde(default)]
+        kinds: Vec<String>,
     },
     /// Resize the model (or the open group) by `factor` (Tape Measure: measure
     /// something, type its real length).
@@ -1397,12 +1441,26 @@ pub enum Command {
         ground_color: Option<String>,
         #[serde(default)]
         background: Option<String>,
+        /// an .mp4 to write: render the animation (frames `start`..`end` at `fps`, as `anim_render` numbers them) as real
+        /// keyframes in Blender, which writes the video itself. None: one picture, as before.
+        #[serde(default)]
+        video: Option<String>,
+        #[serde(default)]
+        start: Option<usize>,
+        #[serde(default)]
+        end: Option<usize>,
+        #[serde(default)]
+        fps: Option<f64>,
         #[serde(flatten)]
         opts: RenderOpts,
     },
     /// How the Blender render is going: {running, sample, samples, stage, seconds}, and when done {image (PNG data
-    /// URL), blend (the scene, to open in Blender)} or {error}.
-    BlenderStatus,
+    /// URL), blend (the scene, to open in Blender)} or {error}. A video render says {frame, frames} and {video} when done,
+    /// and gives `preview` (the newest frame) when it has moved past `have` frames.
+    BlenderStatus {
+        #[serde(default)]
+        have: usize,
+    },
     /// Stop the Blender render.
     BlenderStop,
     /// Photoreal render (path traced): sun from azimuth (degrees from north,
@@ -1536,6 +1594,163 @@ pub enum Command {
         #[serde(default = "anim_fps")]
         fps: f64,
     },
+    /// Put keys on groups and components (object animation, see `anim`). At `time` seconds (or `frame`, at the
+    /// animation's fps) each of `ids` gets a key on every channel in `channels`, whose value is the one given
+    /// (`position`, `rotation` in degrees, `scale` as a number or three, `visible`, or `values` by channel name:
+    /// px py pz rx ry rz sx sy sz vis), else what the animation already has there. No values and no channels keys
+    /// everything as it is now (Set Key). Values are changes on top of the model; the model itself isn't moved.
+    /// `interp` (linear, stepped, auto, flat) and `ease` (none, in, out, in_out) shape the curve leaving the key.
+    AnimKey {
+        ids: Vec<Id>,
+        #[serde(default)]
+        time: Option<f64>,
+        #[serde(default)]
+        frame: Option<f64>,
+        #[serde(default)]
+        channels: Option<Vec<String>>,
+        #[serde(default)]
+        position: Option<[f64; 3]>,
+        #[serde(default)]
+        rotation: Option<[f64; 3]>,
+        #[serde(default)]
+        scale: Option<Value>,
+        #[serde(default)]
+        visible: Option<bool>,
+        #[serde(default)]
+        values: Option<std::collections::BTreeMap<String, f64>>,
+        #[serde(default)]
+        interp: Option<crate::anim::Interp>,
+        #[serde(default)]
+        ease: Option<crate::anim::Ease>,
+    },
+    /// Remove keys: of `ids` (or `all: true` for every object), only on `channels` and only the key at `time`/`frame`
+    /// when given. A track left with no keys goes.
+    AnimClear {
+        #[serde(default)]
+        ids: Option<Vec<Id>>,
+        #[serde(default)]
+        all: bool,
+        #[serde(default)]
+        channels: Option<Vec<String>>,
+        #[serde(default)]
+        time: Option<f64>,
+        #[serde(default)]
+        frame: Option<f64>,
+    },
+    /// The playback settings: `fps`, and the range played (`start`, `end` in seconds; null puts it back to the first
+    /// and last key).
+    AnimRange {
+        #[serde(default)]
+        fps: Option<f64>,
+        #[serde(default, deserialize_with = "opt_opt")]
+        start: Option<Option<f64>>,
+        #[serde(default, deserialize_with = "opt_opt")]
+        end: Option<Option<f64>>,
+    },
+    /// Show the model posed at `time` seconds (or `frame`) in the view, and in pictures and renders, without changing
+    /// the model (nothing is saved or put on the undo list); no time puts it back. Any other change to the model
+    /// ends it, so edits always land on the model as it is.
+    AnimShow {
+        #[serde(default)]
+        time: Option<f64>,
+        #[serde(default)]
+        frame: Option<f64>,
+    },
+    /// Read-only: the curve of `channels` (default: those of `id` with keys) of one animated object, `samples` values
+    /// from `from` to `to` seconds (default: the range): for drawing a graph.
+    AnimCurve {
+        id: Id,
+        #[serde(default)]
+        channels: Option<Vec<String>>,
+        #[serde(default)]
+        from: Option<f64>,
+        #[serde(default)]
+        to: Option<f64>,
+        #[serde(default = "curve_samples")]
+        samples: usize,
+    },
+    /// Render the animation to `path` (.gif or .mp4, the latter needs ffmpeg): every frame of the range at `fps`
+    /// (default the animation's), the model posed at its time. Render options apply (camera, width, height...). The
+    /// person's alone, like `animate`.
+    AnimExport {
+        path: String,
+        #[serde(default)]
+        fps: Option<f64>,
+        #[serde(flatten)]
+        opts: RenderOpts,
+    },
+    /// Render the animation as a video, in the background (#412): each frame of `start`..`end` (numbered from the start of the
+    /// animation's range; default all of it) at `fps` (default the animation's), the model posed at its time, drawn with the
+    /// photoreal path tracer from one camera, joined by ffmpeg into an H.264 .mp4 at `path`. `anim_render_status` follows
+    /// it. The look options are `photoreal`'s. Never touches the model. The person's alone (it writes a file and starts
+    /// ffmpeg).
+    AnimRender {
+        path: String,
+        #[serde(default)]
+        start: Option<usize>,
+        #[serde(default)]
+        end: Option<usize>,
+        #[serde(default)]
+        fps: Option<f64>,
+        #[serde(default = "pt_samples")]
+        samples: u32,
+        #[serde(default = "pt_bounces")]
+        bounces: u32,
+        #[serde(default)]
+        sun_azimuth: Option<f64>,
+        #[serde(default = "pt_altitude")]
+        sun_altitude: f64,
+        #[serde(default)]
+        date: Option<String>,
+        #[serde(default)]
+        time: Option<String>,
+        #[serde(default)]
+        utc_offset: Option<f64>,
+        #[serde(default = "pt_sun")]
+        sun_strength: f32,
+        #[serde(default = "yes")]
+        denoise: bool,
+        #[serde(default = "pt_exposure")]
+        exposure: f32,
+        #[serde(default = "pt_exposure")]
+        sky_strength: f32,
+        #[serde(default)]
+        background: Option<String>,
+        #[serde(default = "yes")]
+        ground: bool,
+        #[serde(default)]
+        ground_color: Option<String>,
+        #[serde(default)]
+        warmth: f32,
+        #[serde(flatten)]
+        opts: RenderOpts,
+    },
+    /// How the video render is going: {running, done, total, stage, seconds}; `preview` (a small PNG data URL of the
+    /// newest frame) when it has moved past `have` frames; and when over {saved, seconds_of_video}, {stopped} or
+    /// {error, ffmpeg_missing}.
+    AnimRenderStatus {
+        #[serde(default)]
+        have: usize,
+    },
+    /// Stop the video render (nothing is saved).
+    AnimRenderStop,
+    /// Save the frames of the video render as PNG pictures in `folder` (for when ffmpeg isn't installed).
+    AnimRenderFrames { folder: String },
+    /// Read-only: the animation: fps, range, and each animated object's keys by channel.
+    AnimInfo {
+        #[serde(default)]
+        ids: Option<Vec<Id>>,
+    },
+    /// Read-only: where the animated objects are at `time` seconds (or `frame`): position, rotation (degrees), scale,
+    /// visible, and the change as a 4 x 4 matrix. Moves nothing.
+    AnimEval {
+        #[serde(default)]
+        time: Option<f64>,
+        #[serde(default)]
+        frame: Option<f64>,
+        #[serde(default)]
+        ids: Option<Vec<Id>>,
+    },
     /// The app's rendered frames for a video: one PNG/JPEG data URL each...
     VideoFrame { session: String, index: usize, data: String },
     /// ...then encode them (ffmpeg) to `path` (.mp4 / .mov) and clean up.
@@ -1544,6 +1759,18 @@ pub enum Command {
     /// Reply: `{width, height, frames: [{data: PNG data: URL, delay_ms}]}`. Limits: 120 frames, 4096 x 4096 canvas, 160 million
     /// pixels in all, pictures scaled to 800 px, 32 MB of pictures.
     GifFrames { data: String },
+    /// Read-only: trace a floor-plan picture (Blueprint trace). `data`: the PNG or JPEG file's bytes, base64 (or a data: URL).
+    /// Without `scale` the picture is only readied: `{width, height, deskew_deg, image}` (a levelled PNG data: URL, shrunk to
+    /// 2400 px at most), the frame all later answers are measured in. With `scale` (pixels per metre of that picture) it is
+    /// traced: `{walls, doors, passages, windows, stairs, ...}` in pixels, y down. `deskew: false` skips the levelling (for the
+    /// picture the first call returned). At most 36 million pixels.
+    TracePlan {
+        data: String,
+        #[serde(default)]
+        scale: Option<f64>,
+        #[serde(default = "yes")]
+        deskew: bool,
+    },
     /// Render a flipbook to `path` (.gif or .mp4, the latter needs ffmpeg): each of `frames` is the tags to show
     /// (`show`) with `delay_ms`; `hide` lists every flipbook tag (turned off first); `fps` overrides the delays.
     /// Render options apply (camera, width, height...). The person's alone, like `animate`.
@@ -2553,4 +2780,25 @@ fn bl_sun() -> f32 {
 
 fn bl_sky() -> f32 {
     0.15
+}
+
+/// `"start": null` (put back) is told apart from no `start` at all (leave alone).
+fn opt_opt<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<Option<T>>, D::Error> {
+    Option::<T>::deserialize(d).map(Some)
+}
+
+fn curve_samples() -> usize {
+    200
+}
+
+/// One placement in `place_many`.
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct PlaceSpot {
+    pub at: [f64; 3],
+    #[serde(default)]
+    pub up: Option<[f64; 3]>,
+    #[serde(default)]
+    pub rotate: f64,
+    #[serde(default = "one_f")]
+    pub scale: f64,
 }

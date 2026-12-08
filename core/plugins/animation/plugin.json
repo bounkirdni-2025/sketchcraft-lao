@@ -1,0 +1,25 @@
+{
+  "name": "Animation timeline",
+  "version": "1.0.0",
+  "requires": "0.3.17",
+  "author": "SketchCraft",
+  "description": "Keyframe animation for groups and components, in the style of Maya: turns on the Animate tab (a time slider, playback and auto key, keyed fields in the Channel Box) and the Graph Editor and Dope Sheet windows. Set keys with S, scrub and play the in-between poses; playing never edits your model. Animation timeline: sample desk lamp draws a desk and a lamp, already keyed, to try it on.",
+  "commands": [
+    {
+      "id": "set-key",
+      "label": "Set key…",
+      "hint": "Key the picked groups and components: position, rotation, scale and visibility at the timeline's playhead",
+      "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#6b6f7d\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 4l5 5-5 5-5-5z\"/><path d=\"M3 20h18\"/><path d=\"M7 17v3M12 17v3M17 17v3\"/></svg>"
+    },
+    {
+      "id": "clear-keys",
+      "label": "Clear keys",
+      "hint": "Remove every key from the picked groups and components"
+    },
+    {
+      "id": "sample-lamp",
+      "label": "Animation timeline: sample desk lamp",
+      "hint": "Draw a desk and a desk lamp that slides, nods and flickers, already keyed, to try the Animate tab on"
+    }
+  ]
+}

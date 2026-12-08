@@ -266,8 +266,9 @@ pub fn sample(id: &str, name: &str) -> Result<Value> {
     Ok(json!({"name": name, "bytes": b.len(), "data": base64::engine::general_purpose::STANDARD.encode(&b)}))
 }
 
-/// A folder name for a plugin: lowercase letters, digits and dashes.
-fn slug(s: &str) -> String {
+/// A folder name for a plugin: lowercase letters, digits and dashes, up to 40. Also the key its `plugin_data` is kept
+/// under, so the install, the page and the engine all agree on one id.
+pub fn slug(s: &str) -> String {
     let mut out = String::new();
     for ch in s.trim().to_lowercase().chars() {
         if ch.is_ascii_alphanumeric() {
@@ -276,7 +277,8 @@ fn slug(s: &str) -> String {
             out.push('-');
         }
     }
-    out.trim_end_matches('-').chars().take(40).collect()
+    let cut: String = out.chars().take(40).collect();
+    cut.trim_end_matches('-').to_string()
 }
 
 const MAX_ZIP: usize = 8 << 20;

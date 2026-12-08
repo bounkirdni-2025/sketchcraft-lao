@@ -1,0 +1,4 @@
+# The "Sponsor" button on the repository page. Sponsorships pay only for code signing (Apple + Windows),
+# so Mac and Windows stop warning people at install; anything over the year's goal rolls into the next year.
+# The bill and running total: trysketchcraft.com (data/signing_fund.yaml in the site repo).
+github: jasonsutter87

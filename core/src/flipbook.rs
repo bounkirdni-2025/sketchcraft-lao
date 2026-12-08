@@ -151,7 +151,13 @@ pub fn export(model: &Model, path: &str, frames: &[FlipFrame], hide: &[String], 
         bail!("a flipbook goes to a .gif or an .mp4");
     }
     let ms = delays(frames, fps);
-    let n = frames.len();
+    encode(path, &ext, &ms, |sink| render_each(model, frames, hide, base, sink))
+}
+
+/// Write pictures to `path` (.gif or .mp4) as `each` makes them, one at a time, `ms` long each: returns how many.
+/// `each` calls the sink with every picture's index and picture, in order. The GIF loops; an MP4 needs ffmpeg.
+pub fn encode(path: &str, ext: &str, ms: &[u32], each: impl FnOnce(&mut dyn FnMut(usize, image::RgbImage) -> Result<()>) -> Result<()>) -> Result<usize> {
+    let n = ms.len();
     if ext == "gif" {
         use image::codecs::gif::{GifEncoder, Repeat};
         use image::{Delay, Frame};
@@ -160,7 +166,7 @@ pub fn export(model: &Model, path: &str, frames: &[FlipFrame], hide: &[String], 
             let mut enc = GifEncoder::new_with_speed(&mut buf, 10);
             enc.set_repeat(Repeat::Infinite)?;
             // each frame is encoded as it is rendered, so only one picture is ever held
-            render_each(model, frames, hide, base, |i, img| {
+            each(&mut |i, img| {
                 let rgba = image::DynamicImage::ImageRgb8(img).into_rgba8();
                 enc.encode_frame(Frame::from_parts(rgba, 0, 0, Delay::from_numer_denom_ms(ms[i], 1)))?;
                 Ok(())
@@ -173,7 +179,7 @@ pub fn export(model: &Model, path: &str, frames: &[FlipFrame], hide: &[String], 
     let dir = scratch.path().to_path_buf();
     let mut names = Vec::new();
     // each frame goes to the temp folder as it is rendered
-    render_each(model, frames, hide, base, |i, img| {
+    each(&mut |i, img| {
         let name = format!("frame_{i:05}.png");
         crate::safety::save_image(&img, dir.join(&name))?;
         names.push(name);

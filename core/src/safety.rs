@@ -138,6 +138,36 @@ impl Drop for TempDir {
     }
 }
 
+/// Remove the folders of earlier runs that were never cleaned up: in `base` (the system's temp folder), directories (not
+/// links) named `<prefix>-...` for one of `prefixes`, not touched for `older_than`. Returns how many went.
+pub fn sweep_stale(base: &Path, prefixes: &[&str], older_than: std::time::Duration) -> usize {
+    let Ok(entries) = std::fs::read_dir(base) else { return 0 };
+    let now = crate::clock::system_now();
+    let mut gone = 0;
+    for e in entries.flatten() {
+        let name = e.file_name();
+        let Some(name) = name.to_str() else { continue };
+        if !prefixes.iter().any(|p| name.strip_prefix(p).is_some_and(|rest| rest.starts_with('-'))) {
+            continue;
+        }
+        // symlink_metadata: a link named like ours is left alone, never followed
+        let Ok(meta) = std::fs::symlink_metadata(e.path()) else { continue };
+        if !meta.is_dir() || meta.file_type().is_symlink() {
+            continue;
+        }
+        let old = meta.modified().ok().and_then(|t| now.duration_since(t).ok()).is_some_and(|age| age >= older_than);
+        if old && std::fs::remove_dir_all(e.path()).is_ok() {
+            gone += 1;
+        }
+    }
+    gone
+}
+
+/// At startup: the video and Blender folders a run that never finished left in the temp folder, a day old or more.
+pub fn sweep_render_leftovers() -> usize {
+    sweep_stale(&std::env::temp_dir(), &["sketchcraft-video", "sketchcraft-blender"], std::time::Duration::from_secs(24 * 3600))
+}
+
 /// What a file looked like when it was last read or written: its modification time, size and (where the system
 /// has one) identity. A rename gives a file a new identity, so two saves in the same clock tick still differ.
 #[derive(Clone, Copy, Debug)]
@@ -355,6 +385,26 @@ mod tests {
         let gone = a.path().to_path_buf();
         drop(a);
         assert!(!gone.exists());
+    }
+
+    #[test]
+    fn stale_render_folders_are_swept_and_nothing_else() {
+        let base = TempDir::new("sc-sweep").unwrap();
+        let mk = |n: &str| {
+            let p = base.path().join(n);
+            std::fs::create_dir(&p).unwrap();
+            std::fs::write(p.join("f.png"), b"x").unwrap();
+            p
+        };
+        let (video, blender, other, near) = (mk("sketchcraft-video-1-2-3"), mk("sketchcraft-blender-9"), mk("sketchcraft-videos-keep"), mk("my-sketchcraft-video-1"));
+        let file = base.path().join("sketchcraft-video-file");
+        std::fs::write(&file, b"x").unwrap();
+        // nothing is old enough yet
+        assert_eq!(sweep_stale(base.path(), &["sketchcraft-video", "sketchcraft-blender"], std::time::Duration::from_secs(3600)), 0);
+        // everything with the prefixes goes when the age is zero; a name that only starts alike, and a plain file, stay
+        assert_eq!(sweep_stale(base.path(), &["sketchcraft-video", "sketchcraft-blender"], std::time::Duration::ZERO), 2);
+        assert!(!video.exists() && !blender.exists());
+        assert!(other.exists() && near.exists() && file.exists());
     }
 
     #[test]

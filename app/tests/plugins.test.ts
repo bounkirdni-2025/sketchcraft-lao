@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanForm, cleanPoint, cleanPreview, cleanResult } from "../src/pluginclean";
+import { MAX_SELECTED, cleanForm, cleanPoint, cleanPreview, cleanResult, cleanSelection } from "../src/pluginclean";
 
 describe("cleanResult (what a plugin shows)", () => {
   it("keeps a title, text and a table", () => {
@@ -102,5 +102,27 @@ describe("cleanPoint and cleanPreview (a plugin tool's preview)", () => {
   });
   it("gives nothing for what is not a list", () => {
     for (const v of [null, undefined, 5, "s", {}]) expect(cleanPreview(v)).toEqual([]);
+  });
+});
+
+describe("cleanSelection (ctx.select: what a plugin asks to have selected)", () => {
+  it("keeps lists of ids, without repeats", () => {
+    expect(cleanSelection({ faces: [1, 2, 2, 3], edges: [7], groups: [4], instances: [] })).toEqual({ faces: [1, 2, 3], edges: [7], groups: [4], instances: [] });
+  });
+  it("leaves out a kind that is missing or not a list", () => {
+    expect(cleanSelection({ faces: [1] })).toEqual({ faces: [1], edges: [], groups: [], instances: [] });
+    expect(cleanSelection({ faces: "all", edges: { 0: 1 }, groups: 5 })).toEqual({ faces: [], edges: [], groups: [], instances: [] });
+  });
+  it("drops anything in a list that is not an id", () => {
+    expect(cleanSelection({ faces: [1, -1, 1.5, NaN, Infinity, "2", null, {}, [3], 2 ** 60, 0] }).faces).toEqual([1, 0]);
+  });
+  it("gives nothing for what is not an object", () => {
+    for (const v of [null, undefined, 5, "s", [1, 2]]) expect(cleanSelection(v)).toEqual({ faces: [], edges: [], groups: [], instances: [] });
+  });
+  it("takes at most MAX_SELECTED ids in all", () => {
+    const big = Array.from({ length: MAX_SELECTED }, (_, i) => i);
+    const r = cleanSelection({ faces: big, edges: [1, 2, 3] });
+    expect(r.faces).toHaveLength(MAX_SELECTED);
+    expect(r.edges).toEqual([]);
   });
 });

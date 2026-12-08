@@ -9,6 +9,9 @@
   bottom: 16px;
   z-index: 60;
   width: min(360px, calc(100vw - 32px));
+  /* a short window (a big window on a small or zoomed screen) scrolls the card instead of cutting its buttons off */
+  max-height: calc(100vh - 32px);
+  overflow: auto;
   padding: 14px 16px;
   border: 1px solid var(--line, #e3e5ec);
   border-radius: $radius-lg;

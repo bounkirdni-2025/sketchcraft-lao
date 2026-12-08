@@ -109,7 +109,7 @@ fn hex_rgb(s: &str) -> Result<[f32; 3]> {
 
 impl Command {
     pub fn mutates(&self) -> bool {
-        if let Command::FixModel { dry_run: true, .. } | Command::Decimate { dry_run: true, .. } = self {
+        if let Command::FixModel { dry_run: true, .. } | Command::Decimate { dry_run: true, .. } | Command::PluginData { value: None, .. } = self {
             return false;
         }
         !matches!(
@@ -121,7 +121,7 @@ impl Command {
                 | Command::Photoreal { .. }
                 | Command::BlenderInfo { .. }
                 | Command::RenderBlender { .. }
-                | Command::BlenderStatus
+                | Command::BlenderStatus { .. }
                 | Command::BlenderStop
                 | Command::SaveImage { .. }
                 | Command::Sun { .. }
@@ -140,9 +140,11 @@ impl Command {
                 | Command::SelectRing { .. }
                 | Command::SelectGrow { .. }
                 | Command::SameAs { .. }
+                | Command::Entities { .. }
                 | Command::Section { .. }
                 | Command::Info
                 | Command::Parts { .. }
+                | Command::Quantities { .. }
                 | Command::PartsLayout { .. }
                 | Command::CutPlan { .. }
                 | Command::ExportCutDiagrams { .. }
@@ -187,9 +189,18 @@ impl Command {
                 | Command::Levels
                 | Command::Animate { .. }
                 | Command::TimelineFrames { .. }
+                | Command::AnimInfo { .. }
+                | Command::AnimShow { .. }
+                | Command::AnimCurve { .. }
+                | Command::AnimEval { .. }
+                | Command::AnimRender { .. }
+                | Command::AnimRenderStatus { .. }
+                | Command::AnimRenderStop
+                | Command::AnimRenderFrames { .. }
                 | Command::VideoFrame { .. }
                 | Command::VideoFinish { .. }
                 | Command::GifFrames { .. }
+                | Command::TracePlan { .. }
                 | Command::FlipbookExport { .. }
                 | Command::ExportDwg { .. }
                 | Command::ExportDxf { .. }
@@ -236,12 +247,19 @@ pub struct Engine {
     pub laid_out: Option<LayOutRequest>,
     /// the view was switched on by a plugin or an agent: the person's own edit switches it off instead of being refused
     laid_out_by_other: bool,
+    /// The model is shown posed at this many seconds (`anim_show`): pictures draw `anim::posed`, the model is untouched.
+    /// Never saved, never undone; any other change to the model ends it.
+    pub anim_at: Option<f64>,
     /// bumps on every change to the model (progressive renders start over)
     revision: u64,
+    /// `revision`, less the changes that only move where the person works (Edit, Close): what the drawn scene depends on (#559)
+    geo_revision: u64,
     /// a photoreal render in progress
     pt: Option<crate::pt::Progress>,
     /// a Blender render in progress or just finished (`render_blender`)
     blender_job: Option<crate::blender::Job>,
+    /// the video render in progress or just finished (`anim_render`)
+    video_job: Option<crate::animrender::VideoJob>,
     /// memory undo history may use (estimated bytes); 0: the default
     pub undo_budget: usize,
     /// what each copy of the model in the undo and redo lists measured, so a step is measured once, not on every command
@@ -371,10 +389,21 @@ impl Engine {
 
     /// What pictures of the model show: the laid-out view while the parts are laid out, otherwise the model.
     pub fn shown_model(&self) -> std::borrow::Cow<'_, Model> {
-        match self.laid_out_view() {
-            Some(v) => std::borrow::Cow::Owned(v.model),
+        match self.display_override() {
+            Some(m) => std::borrow::Cow::Owned(m),
             None => std::borrow::Cow::Borrowed(&self.model),
         }
+    }
+
+    /// A copy of the model as pictures show it when that isn't the model itself: laid out, or posed by `anim_show`.
+    pub fn display_override(&self) -> Option<Model> {
+        self.laid_out_view().map(|v| v.model).or_else(|| self.posed_view())
+    }
+
+    /// The model posed at the time `anim_show` was given, while it is on and there are keys.
+    pub fn posed_view(&self) -> Option<Model> {
+        let t = self.anim_at?;
+        self.model.anim.has_keys().then(|| crate::anim::posed(&self.model, t))
     }
 
     /// The laid-out view of the model as it is now, when the parts are laid out (see `lay_out_parts`).
@@ -440,7 +469,33 @@ impl Engine {
         if self.batch.is_some() && !matches!(caller, Caller::Ui) {
             self.batch_origin = Some(label.clone());
         }
+        let mut v = v;
+        // a plugin keeps its notes under its own id, the one the app runs it as, whatever the command names
+        if cmd == "plugin_data" && matches!(caller, Caller::Plugin) {
+            let own = from.map(plugin_key).unwrap_or_default();
+            if own.is_empty() {
+                return json!({"ok": false, "error": "plugin_data needs to know which plugin is asking"});
+            }
+            match v.get("plugin").and_then(Value::as_str) {
+                Some(asked) if asked != own => return json!({"ok": false, "error": format!("a plugin can keep and read only its own data ({own})")}),
+                _ => {}
+            }
+            v["plugin"] = json!(own);
+        }
         let mut r = self.exec_value_inner(caller, v);
+        // picture names come from a file: an agent reads them as data
+        if matches!(caller, Caller::Mcp(_)) {
+            let names: Option<Vec<String>> = r.get("skipped_pictures").and_then(Value::as_array).map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect());
+            if let Some(names) = names {
+                r["skipped_pictures"] = crate::policy::untrusted_text(&names);
+            }
+        }
+        // what a plugin kept is its text, not the engine's: an agent reads it as data
+        if cmd == "plugin_data" && matches!(caller, Caller::Mcp(_)) {
+            if let Some(text) = r.get("value").and_then(Value::as_str).map(String::from) {
+                r["value"] = crate::policy::untrusted_text(&[text]);
+            }
+        }
         let (ul, rl) = (self.undo.len(), self.redo.len());
         match cmd.as_str() {
             "undo" | "redo" if r["ok"] == true => {
@@ -550,6 +605,7 @@ impl Engine {
         if let Some(b) = self.batch.as_mut() {
             self.model = b.0.clone();
             self.revision += 1;
+            self.geo_revision += 1;
             b.1 = self.revision;
         }
         self.redo.clear();
@@ -690,11 +746,13 @@ impl Engine {
                 if self.model.active_group != group {
                     self.model.active_group = group;
                     self.revision += 1;
+                    self.geo_revision += 1;
                 }
                 let ctx = self.batch_ctx.filter(|d| self.model.definitions.contains_key(d));
                 if self.ctx != ctx {
                     self.ctx = ctx;
                     self.revision += 1;
+                    self.geo_revision += 1;
                 }
             }
             // a batch whose commands were all refused (or changed nothing) is no step: Undo would do nothing visible
@@ -733,6 +791,7 @@ impl Engine {
         self.redo_origins.clear();
         self.drawings.clear();
         self.revision += 1;
+        self.geo_revision += 1;
     }
 
     /// The model a call began with (the snapshot is consumed).
@@ -760,6 +819,7 @@ impl Engine {
         self.redo_origins.clear();
         self.drawings.clear();
         self.revision += 1;
+        self.geo_revision += 1;
     }
 
     /// Was a batch open when the snapshot was taken?
@@ -870,6 +930,7 @@ impl Engine {
         self.read_only = None;
         self.oversize = over;
         self.revision += 1;
+        self.geo_revision += 1;
         self.trim_undo();
         Ok(repair)
     }
@@ -883,6 +944,11 @@ impl Engine {
     /// whether a command changed anything.
     pub fn revision(&self) -> u64 {
         self.revision
+    }
+
+    /// `revision`, but not moved by Edit or Close: when it is the same as at the last scene, the drawing of the model is too.
+    pub fn geo_revision(&self) -> u64 {
+        self.geo_revision
     }
 
     /// Build (or replace, or remove) the environment around the model: one
@@ -992,6 +1058,13 @@ impl Engine {
                 return json!({"ok": false, "error": LAID_OUT_REFUSAL, "laid_out": true});
             }
         }
+        // a change to the model ends the posed view, so it lands on the model as it is (keys and the range keep it)
+        if self.anim_at.is_some()
+            && (cmd.mutates() || is_env)
+            && !matches!(cmd, Command::AnimKey { .. } | Command::AnimClear { .. } | Command::AnimRange { .. })
+        {
+            self.anim_at = None;
+        }
         let was_read_only = self.read_only.clone();
         let is_new = matches!(cmd, Command::New { .. });
         // opening a file replaces the model and the history with it: Undo must never
@@ -1003,6 +1076,9 @@ impl Engine {
         }
         if mutates || matches!(cmd, Command::Undo | Command::Redo) {
             self.revision += 1;
+            if !matches!(cmd, Command::Edit { .. } | Command::Close) {
+                self.geo_revision += 1;
+            }
         }
         // everything needed to put things back as they were
         let saved = mutates.then(|| (self.model.clone(), self.ctx, self.names.clone(), self.undo.len()));
@@ -1038,6 +1114,7 @@ impl Engine {
                 // a new or opened model ends the laid-out view (a reload by `Live` puts it back)
                 if is_new || is_open {
                     self.laid_out = None;
+                    self.anim_at = None;
                 }
                 // dimensions on sheets follow what the command did, in the same undo step (see `anchors`)
                 if mutates && !is_new && !is_open {
@@ -1307,11 +1384,11 @@ impl Engine {
             c @ (
                 Command::BeginGroup { .. } | Command::EndGroup { .. } | Command::Group { .. } |
                 Command::Faces { .. } | Command::Pick { .. } | Command::Copy { .. } | Command::MakeComponent { .. } |
-                Command::Place { .. } | Command::ComponentFaceMe { .. } | Command::ComponentCuts { .. } |
+                Command::Place { .. } | Command::PlaceMany { .. } | Command::ComponentFaceMe { .. } | Command::ComponentCuts { .. } |
                 Command::Edit { .. } | Command::Close { .. } | Command::Explode { .. } | Command::Components { .. } |
                 Command::Ungroup { .. } | Command::MakeUnique { .. } | Command::Connected { .. } |
                 Command::SelectLoop { .. } | Command::SelectRing { .. } | Command::SelectGrow { .. } |
-                Command::SameAs { .. } | Command::Resize { .. } | Command::SetAxes { .. } | Command::AlignAxes { .. }
+                Command::SameAs { .. } | Command::Entities { .. } | Command::Resize { .. } | Command::SetAxes { .. } | Command::AlignAxes { .. }
             ) => self.run_groups(c),
             c @ (
                 Command::Hide { .. } | Command::Unhide { .. } | Command::Tag { .. } | Command::TagVisible { .. } |
@@ -1331,9 +1408,9 @@ impl Engine {
             c @ (Command::VertexPaint { .. } | Command::VertexPaintClear { .. } | Command::VertexColors { .. }) => self.run_vertex_paint(c),
             c @ (
                 Command::Photoreal { .. } | Command::Render { .. } | Command::Environment { .. } |
-                Command::BlenderInfo { .. } | Command::RenderBlender { .. } | Command::BlenderStatus | Command::BlenderStop |
+                Command::BlenderInfo { .. } | Command::RenderBlender { .. } | Command::BlenderStatus { .. } | Command::BlenderStop |
                 Command::Sun { .. } | Command::AddLocation { .. } | Command::MapTile { .. } | Command::Thumbnail { .. } |
-                Command::SaveImage { .. }
+                Command::SaveImage { .. } | Command::AnimRender { .. } | Command::AnimRenderStatus { .. } | Command::AnimRenderStop | Command::AnimRenderFrames { .. }
             ) => self.run_rendering(c),
             c @ (
                 Command::Section { .. } | Command::SectionPlane { .. } | Command::SectionEdit { .. } |
@@ -1343,7 +1420,7 @@ impl Engine {
             c @ (
                 Command::Guide { .. } | Command::Dimension { .. } | Command::DimensionEdit { .. } | Command::Text { .. } | Command::Units { .. } |
                 Command::ClearGuides { .. } | Command::ShowView { .. } | Command::SaveView { .. } |
-                Command::MatchPhoto { .. } | Command::DeleteView { .. } | Command::Parts { .. } | Command::PartsLayout { .. } | Command::LayOutParts { .. } |
+                Command::MatchPhoto { .. } | Command::DeleteView { .. } | Command::Parts { .. } | Command::Quantities { .. } | Command::PluginData { .. } | Command::PartsLayout { .. } | Command::LayOutParts { .. } |
                 Command::Info { .. } | Command::ProjectPhoto { .. } | Command::PhotoSolve { .. } |
                 Command::Finish { .. } | Command::Options { .. } | Command::Report { .. }
             ) => self.run_annotate(c),
@@ -1362,8 +1439,9 @@ impl Engine {
             ) => self.run_library(c),
             c @ (
                 Command::Animate { .. } | Command::Blueprint { .. } | Command::Levels { .. } |
-                Command::Timeline { .. } | Command::TimelineFrames { .. } | Command::VideoFrame { .. } |
-                Command::VideoFinish { .. } | Command::GifFrames { .. } | Command::FlipbookExport { .. }
+                Command::Timeline { .. } | Command::TimelineFrames { .. } | Command::AnimKey { .. } | Command::AnimClear { .. } |
+                Command::AnimRange { .. } | Command::AnimShow { .. } | Command::AnimCurve { .. } | Command::AnimExport { .. } | Command::AnimInfo { .. } | Command::AnimEval { .. } | Command::VideoFrame { .. } |
+                Command::VideoFinish { .. } | Command::GifFrames { .. } | Command::TracePlan { .. } | Command::FlipbookExport { .. }
             ) => self.run_media(c),
             c @ (
                 Command::Sheets { .. } | Command::ExportSheets { .. } | Command::SheetAdd { .. } | Command::SheetEdit { .. } |
@@ -1520,4 +1598,9 @@ fn step_bytes(memo: &mut HashMap<(usize, usize, usize), usize>, s: &Step) -> usi
         Step::Patch(_) => s.approx_bytes(),
         Step::Stale { before, after } => sized(memo, before) + if std::sync::Arc::strong_count(after) == 1 { sized(memo, after) } else { 0 },
     }
+}
+
+/// A plugin's id as `plugin_data` keys it: the same slug the install gives its folder.
+fn plugin_key(name: &str) -> String {
+    crate::plugins::slug(name)
 }

@@ -4,7 +4,7 @@
 
 import type { Styles, Tool } from "./Viewport";
 
-export type WorkspaceId = "model" | "arch" | "design" | "previz" | "layout";
+export type WorkspaceId = "model" | "arch" | "design" | "previz" | "animate" | "layout";
 /** where the tool bar sits: floating along the bottom, down the left, or
  * "classic": docked edge to edge above the model, like SketchUp */
 export type Dock = "bottom" | "left" | "classic";
@@ -58,9 +58,9 @@ export const TOOL_INFO: Record<Exclude<Tool, "place" | "plugin">, { name: string
   erase: { name: "Eraser (Shift hides, Option/Ctrl softens, both unsoften)", key: "E" },
   orbit: { name: "Orbit (or middle-drag / hold Space)", key: "O" },
   pan: { name: "Pan (or Shift+middle-drag / right-drag)", key: "H" },
-  zoom: { name: "Zoom (drag up/down; Shift+Z zooms extents)", key: "Z" },
+  zoom: { name: "Zoom (drag up/down, or Shift+drag a box to zoom to it; Shift+Z zooms extents)", key: "Z" },
   section: { name: "Section cut: click a face", key: "X" },
-  zoomwindow: { name: "Zoom Window: drag a box to fill the view", key: "" },
+  zoomwindow: { name: "Zoom Window: drag a box to fill the view", key: "Mod+Shift+W" },
   position: { name: "Position Camera: click where to stand", key: "" },
   lookaround: { name: "Look Around: drag to turn your head", key: "" },
   walk: { name: "Walk: drag, or arrow keys / WASD (Shift runs)", key: "" },
@@ -133,6 +133,17 @@ export const WORKSPACES: Workspace[] = [
     showRight: true,
     dock: "bottom",
     styles: { shadows: true },
+  },
+  {
+    id: "animate",
+    name: "Animate",
+    blurb: "Animating: key groups and components on a Time slider, scrub and play the poses, with a Channel Box that shows what is keyed.",
+    // moving things and the views to see them: the Channel Box and the Time slider do the keying
+    tools: [["select"], ["move", "rotate", "scale"], NAV],
+    leftTab: "outliner",
+    showLeft: false,
+    showRight: true,
+    dock: "classic",
   },
   {
     id: "layout",

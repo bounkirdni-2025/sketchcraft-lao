@@ -41,6 +41,7 @@ impl Engine {
                             "holes": f.holes.len(),
                             "group": f.group,
                             "material": f.material,
+                            "tag": m.group_tag(f.group),
                         });
                         if outlines {
                             o["outer"] = json!(m.pts(&f.outer).into_iter().map(r).collect::<Vec<_>>());
@@ -89,6 +90,32 @@ impl Engine {
                     Ok((i, place_cut(m, i, host)))
                 })?;
                 json!({"instance": instance, "opening": opening})
+            }
+            Command::PlaceMany { component, spots, center } => {
+                if self.ctx.is_some() {
+                    bail!("Close the component you're editing first: a component can't be placed while another one is open for editing");
+                }
+                if spots.len() > 5000 {
+                    bail!("that is {} placements; the most in one go is 5000", spots.len());
+                }
+                if spots.iter().any(|s| !s.at.iter().chain(s.up.iter().flatten()).all(|v| v.is_finite()) || !s.rotate.is_finite() || !(s.scale.is_finite() && s.scale > 0.0)) {
+                    bail!("every placement needs finite numbers and a size above zero");
+                }
+                let key = match &component {
+                    Value::String(s) => s.clone(),
+                    other => other.to_string(),
+                };
+                let Some(def) = m.find_definition(&key) else { bail!("no component {key}") };
+                let list: Vec<_> = spots.iter().map(|s| (v3(s.at), s.up.map(v3), s.rotate, s.scale)).collect();
+                // the placed parts stay inside what the model can hold (a huge spot or size would put a corner far past it)
+                if let Some((lo, hi)) = m.definitions.get(&def).and_then(|d| d.model.bounds()) {
+                    let reach = lo.abs().max(hi.abs()).max_element();
+                    if list.iter().any(|(at, _, _, scale)| !at.abs().max_element().is_finite() || at.abs().max_element() + reach * scale * 2.0 > crate::model::MAX_COORD) {
+                        bail!("that would put a placed component past the largest size the model can hold, so it was not done");
+                    }
+                }
+                let ids = m.place_many(def, &list, center)?;
+                json!({"placed": ids.len(), "instances": ids})
             }
             Command::ComponentFaceMe { id, on } => {
                 let def = m.instances.get(&id).map(|i| i.def).unwrap_or(id);
@@ -157,6 +184,52 @@ impl Engine {
                     let faces: Vec<Id> = m.faces.iter().filter(|(_, f)| f.group == ctx && f.material == material && !f.hidden).map(|(k, _)| *k).collect();
                     json!({"faces": faces})
                 }
+            }
+            Command::Entities { kinds } => {
+                const CAP: usize = 100_000;
+                let ctx = m.active_group;
+                let want = |k: &str| kinds.is_empty() || kinds.iter().any(|x| x == k);
+                if let Some(bad) = kinds.iter().find(|k| !["faces", "edges", "groups", "instances"].contains(&k.as_str())) {
+                    bail!("entities: kinds are faces, edges, groups and instances (not \"{bad}\")");
+                }
+                let mut out = serde_json::Map::new();
+                let mut cut: Vec<&str> = Vec::new();
+                if want("faces") {
+                    let ids: Vec<Id> = m.faces.iter().filter(|(_, f)| f.group == ctx && !f.hidden).map(|(k, _)| *k).collect();
+                    if ids.len() > CAP {
+                        cut.push("faces");
+                    }
+                    let list: Vec<Value> = ids.into_iter().take(CAP).map(|id| json!({"id": id, "area": m.face_area(id), "material": m.faces[&id].material, "tag": m.group_tag(ctx)})).collect();
+                    out.insert("faces".into(), json!(list));
+                }
+                if want("edges") {
+                    let ids: Vec<Id> = m.edges.iter().filter(|(_, e)| e.group == ctx && !e.hidden && !e.soft).map(|(k, _)| *k).collect();
+                    if ids.len() > CAP {
+                        cut.push("edges");
+                    }
+                    let list: Vec<Value> = ids.into_iter().take(CAP).map(|id| {
+                        let e = &m.edges[&id];
+                        json!({"id": id, "length": m.p(e.a).distance(m.p(e.b)), "curve": e.curve})
+                    }).collect();
+                    out.insert("edges".into(), json!(list));
+                }
+                if want("groups") {
+                    let list: Vec<Value> = m.groups.iter().filter(|(_, g)| g.parent == ctx && !g.hidden).map(|(k, g)| json!({"id": k, "name": g.name, "tag": g.tag})).take(CAP + 1).collect();
+                    if list.len() > CAP {
+                        cut.push("groups");
+                    }
+                    out.insert("groups".into(), json!(list.into_iter().take(CAP).collect::<Vec<_>>()));
+                }
+                if want("instances") {
+                    let list: Vec<Value> = m.instances.iter().filter(|(_, i)| i.parent == ctx && !i.hidden).map(|(k, i)| json!({"id": k, "name": i.name, "component": i.def, "tag": i.tag})).take(CAP + 1).collect();
+                    if list.len() > CAP {
+                        cut.push("instances");
+                    }
+                    out.insert("instances".into(), json!(list.into_iter().take(CAP).collect::<Vec<_>>()));
+                }
+                out.insert("context".into(), json!(ctx));
+                out.insert("truncated".into(), json!(cut));
+                Value::Object(out)
             }
             Command::Resize { factor } => {
                 m.resize(factor)?;

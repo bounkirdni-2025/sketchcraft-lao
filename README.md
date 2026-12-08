@@ -174,7 +174,7 @@ and build or measure geometry. They run sandboxed (no network, no files). A
 subset of SketchUp's Ruby API runs too (`.rb` and `.rbz`).
 [Writing a plugin](docs/PLUGINS.md), with the built-in
 [Cut list](core/plugins/cutlist/main.js) and [Shelf unit](core/plugins/shelves/main.js)
-as examples. Cut list and Map region come with the app; Trace a GIF, Shelf unit, Stud wall and Copy along a path are free
+as examples. Cut list and Map region come with the app; Trace a GIF, Shelf unit, Stud wall, Copy along a path, Scatter, Cabinets, Quantities, Blueprint trace, Edges to tubes, Unfold to flat and Selection filters are free
 downloads at [trysketchcraft.com/plugins](https://trysketchcraft.com/plugins/) (**File › Plugins ▸ Get more plugins…**).
 
 ## Building from source
@@ -196,6 +196,8 @@ exporters, a rasterizer and a path tracer live in `core/`; the interface in
 [SketchUp parity](docs/PARITY.md)
 
 ## Contributing
+
+**New to open source? Start with a translation.** SketchCraft speaks 15 languages, mostly machine-drafted, and a native speaker can fix a line straight from GitHub with no build or code knowledge. See [A good first contribution: translations](CONTRIBUTING.md#a-good-first-contribution-translations) and the [`good first issue`](https://github.com/jasonsutter87/sketchcraft/labels/good%20first%20issue) label.
 
 Bug reports and ideas: [issues](https://github.com/jasonsutter87/sketchcraft/issues). How to run the tests, and the rule that features land with them: [CONTRIBUTING.md](CONTRIBUTING.md).
 Where SketchCraft is going, release by release: [ROADMAP.md](ROADMAP.md). What people asked for: [FEATURE-REQUESTS.md](FEATURE-REQUESTS.md).

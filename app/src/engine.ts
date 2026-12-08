@@ -3,11 +3,13 @@
 //
 // Inside the desktop app this calls Tauri; in a plain browser it talks to
 // `sketchcraft bridge` on 127.0.0.1:5175.
+import type { AnimData } from "./anim";
 import { spliceList, type Ops } from "./scenedelta";
 import { attachInstanced, type InstancedGroup, type SceneLists } from "./instanced";
 import { invoke } from "@tauri-apps/api/core";
 import type { HatchUseInfo } from "./hatchswatch";
 import { settleSaves } from "./androidsave";
+import { callQueue } from "./callqueue";
 
 export type Vec3 = [number, number, number];
 
@@ -198,6 +200,9 @@ export interface Scene {
   srev?: number;
   /** set when this scene came as a delta from the one before it */
   patch?: ScenePatch;
+  /** set when the engine said this scene draws exactly what the one before it (`sameBase`) did: only where the person works moved (Edit, Close, #559) */
+  same?: boolean;
+  sameBase?: number;
   /** the parts are laid out flat to look at; null or absent: the model as it is */
   laid_out?: LaidOut | null;
   /** who made the step Undo would take back / Redo would do again: "you", "plugin “X”", "an agent" */
@@ -247,6 +252,10 @@ export interface Scene {
   edgeList: EdgeInfo[];
   /** video clips, played in order */
   timeline?: { clips: Clip[] };
+  /** object animation: the keys on groups and components (core/src/anim.rs); absent when there are none */
+  anim?: AnimData | null;
+  /** seconds: the view shows the model posed at this time (the model itself is not changed) */
+  anim_at?: number | null;
   edges: Float32Array;
   edgeIds: Uint32Array;
   /** per segment of `edges`: 0 for the default line, else a 1-based index into `edgeStyles` */
@@ -378,12 +387,8 @@ function handOver(r: Reply): Reply {
  * The desktop app's engine commands run off the window's thread (so a long Open or a big scene never freezes the
  * window, #296), where they could overtake one another. They go one after another, in the order they were asked.
  */
-let lastCall: Promise<unknown> = Promise.resolve();
-function inOrder<T>(call: () => Promise<T>): Promise<T> {
-  const mine = lastCall.then(call, call);
-  lastCall = mine.catch(() => undefined);
-  return mine;
-}
+const queue = callQueue();
+const inOrder = queue.inOrder;
 const wasmExec = (cmd: Record<string, unknown>, as: "ui" | "plugin", plugin: string | null = null) =>
   ask<Reply>({ op: "exec", cmd, as, plugin }).then(handOver, (e: Error) => ({ ok: false, error: `SketchCraft's engine stopped: ${e.message}` }) as Reply);
 
@@ -458,6 +463,7 @@ export function decodeScene(buf: ArrayBuffer, prev?: Scene): Scene {
   }
   scene.edgeList = edgeList;
   if (scene.delta) return applyDelta(prev, scene);
+  if (scene.same) return applySame(prev, scene);
   attachInstanced(scene);
   return scene as unknown as Scene;
 }
@@ -475,6 +481,25 @@ function mergeRows<T extends { id: number }>(prev: T[], remove: Set<number>, row
   }
   while (r < rows.length) out.push(rows[r++]);
   return out;
+}
+
+/** What a "same drawing" scene carries (core/src/scene.rs `context_head`, live.rs `decorate`): taken onto the scene before it, or dropped when it is not there. */
+const SAME_KEYS = ["activeGroup", "editing", "editTransform", "axes", "doc", "laid_out", "anim_at", "read_only", "undo_origin", "redo_origin", "notice", "notice_repair"];
+
+/** The scene after the engine said the drawing did not change (only the open group moved): the one held, with the small things the engine sent (#559). */
+function applySame(prev: Scene | undefined, d: Record<string, unknown>): Scene {
+  if (!prev || prev.srev !== d.base) throw new Error("the scene this follows is not the one held");
+  // (the descriptors, not a spread: on a scene with instanced groups the lists and `rest` are not enumerable, and a spread would drop them)
+  const out = Object.defineProperties({}, Object.getOwnPropertyDescriptors(prev)) as Record<string, unknown>;
+  for (const k of SAME_KEYS) {
+    if (k in d) out[k] = d[k];
+    else delete out[k];
+  }
+  out.srev = d.srev;
+  out.patch = undefined;
+  out.same = true;
+  out.sameBase = d.base;
+  return out as unknown as Scene;
 }
 
 /** The scene after a delta (core/src/scene.rs `delta`, #34): `d` is what was decoded (the small rest of the scene whole, the inserted data in the lists' own names, the changed faces and edges), `prev` the scene it follows. */
@@ -499,6 +524,15 @@ function applyDelta(prev: Scene | undefined, d: Record<string, unknown>): Scene 
   out.edgeList = mergeRows(prev.edgeList, new Set(delta.removeEdges), d.edgeList as EdgeInfo[]);
   out.patch = { baseRev: delta.base, tris: delta.tris, edges: delta.edges, soft: delta.soft, added: { positions: added.positions, colors: added.colors, backColors: added.backColors, pbr: added.pbr, triFace: added.triFace, edges: added.edges, softEdges: added.softEdges } } satisfies ScenePatch;
   return out as unknown as Scene;
+}
+/** The tab's model as a .sketchcraft file's text, for the browser's own autosave (#521); null on the desktop. */
+export async function browserSnapshot(): Promise<string | null> {
+  if (!inWasm) return null;
+  try {
+    return await ask<string | null>({ op: "snapshot" });
+  } catch {
+    return null;
+  }
 }
 /** the scene as bytes, from the desktop app, the dev bridge or the engine in the page's worker (the JSON `scene` stays for tests, MCP and the command line); `since`: the `srev` of the scene held, for only what changed */
 async function sceneBytes(since?: number): Promise<ArrayBuffer> {
@@ -539,7 +573,8 @@ export async function loadScene(): Promise<Scene> {
   return sc;
 }
 /** whether another program changed the model; in a browser tab nothing else can */
-export const sync = () => (inTauri ? inOrder(() => invoke<boolean>("sync")) : inWasm ? Promise.resolve(false) : http<boolean>("/sync"));
+// (the desktop poll is not in the commands' line: a slow answer to it must never hold a click back, #551)
+export const sync = () => (inTauri ? invoke<boolean>("sync") : inWasm ? Promise.resolve(false) : http<boolean>("/sync"));
 
 /** The built-in library. `figure`: a scale figure (people, cyclists, flat cars), listed on its own. */
 export const ASSETS: readonly { key: string; name: string; figure?: boolean }[] = [

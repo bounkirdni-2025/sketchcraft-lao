@@ -111,6 +111,17 @@ const MAX_DEPTH: usize = 64;
 const MAX_ENTRIES: usize = 20_000;
 /// The most one entry may inflate to, and the most all the ones that are read may inflate to together.
 const MAX_MODEL_DAT: u64 = 256 << 20;
+/// The same two limits for a file the person picked themselves (#549): a 170 MB SketchUp file can hold a model.dat
+/// over 256 MB. The file on disk is at most 768 MB (`MAX_OPEN_BYTES`).
+/// In the browser (/try) the engine has 4 GB in all, so less.
+#[cfg(not(target_arch = "wasm32"))]
+const MAX_MODEL_DAT_PERSON: u64 = 1536 << 20;
+#[cfg(not(target_arch = "wasm32"))]
+const MAX_INFLATED_PERSON: u64 = 2048 << 20;
+#[cfg(target_arch = "wasm32")]
+const MAX_MODEL_DAT_PERSON: u64 = 768 << 20;
+#[cfg(target_arch = "wasm32")]
+const MAX_INFLATED_PERSON: u64 = 896 << 20;
 const MAX_PICTURE: u64 = 64 << 20;
 const MAX_XML: u64 = 64 << 10;
 const MAX_INFLATED: u64 = 384 << 20;
@@ -164,18 +175,21 @@ pub fn parse(d: &[u8], version: String) -> Result<SkpFile> {
         bail!("the SketchUp archive has entries that share the same bytes, so it was not read");
     }
     let inflated = std::cell::Cell::new(0u64);
+    let person = crate::skp::person_file();
+    let (max_model, max_inflated) = if person { (MAX_MODEL_DAT_PERSON, MAX_INFLATED_PERSON) } else { (MAX_MODEL_DAT, MAX_INFLATED) };
     // what can't be read says why (#296: "missing, over 64 MB or can't be read" left the person guessing)
     let mut read = |name: &str, limit: u64| -> Result<Vec<u8>, String> {
         let f = zip.by_name(name).map_err(|_| "it isn't in the file".to_string())?;
-        let too_big = |n: u64| format!("it is {} MB and pictures are read up to {} MB", (n >> 20).max(1), limit >> 20);
+        let too_big = |n: u64| format!("it is {} MB once unpacked and SketchCraft reads up to {} MB of it", (n >> 20).max(1), limit >> 20);
         if f.size() > limit {
             return Err(too_big(f.size()));
         }
-        if inflated.get().saturating_add(f.size()) > MAX_INFLATED {
-            return Err(format!("the file's pictures add up to more than the {} MB that are read", MAX_INFLATED >> 20));
+        if inflated.get().saturating_add(f.size()) > max_inflated {
+            return Err(format!("the model and its pictures add up to more than the {} MB that are read", max_inflated >> 20));
         }
         // stop at the limit whatever the directory claims
-        let mut v = Vec::new();
+        // room for what the directory says (never past the limit), so reading doesn't double its way up
+        let mut v = Vec::with_capacity(f.size().min(limit) as usize);
         f.take(limit + 1).read_to_end(&mut v).map_err(|_| "it is damaged in the file".to_string())?;
         if v.len() as u64 > limit {
             return Err(too_big(v.len() as u64));
@@ -183,7 +197,10 @@ pub fn parse(d: &[u8], version: String) -> Result<SkpFile> {
         inflated.set(inflated.get() + v.len() as u64);
         Ok(v)
     };
-    let model = read("model.dat", MAX_MODEL_DAT).ok().context("the archive has no model.dat, or it is more than 256 MB")?;
+    let model = read("model.dat", max_model).map_err(|why| {
+        let more = if person { "" } else { " (an agent, a plugin or the library can read less than you can by opening it yourself)" };
+        anyhow::anyhow!("the model inside this SketchUp file (model.dat) couldn't be read: {why}{more}")
+    })?;
     if model.len() < 6 {
         bail!("empty model.dat");
     }
@@ -204,6 +221,40 @@ pub fn parse(d: &[u8], version: String) -> Result<SkpFile> {
     // tags: each is a 0x3c8c record under 0x1f8/0x3a98/0x3a99, its name in 0x3c8d
     if let Some(list) = top.at(&[0x1f8, 0x3a98, 0x3a99]) {
         file.tags = list.all(0x3c8c).iter().filter_map(|t| t.get(0x3c8d).map(|n| n.text())).take(10_000).collect();
+        // what drawing elements name (0x7d2 in their header) is the tag's id (0x5dc/0x5de); 0x3c8e is 1 for a tag
+        // SketchUp hides. The first is the default tag ("Layer0", "Untagged"): what is on it is untagged here too.
+        for (i, t) in list.all(0x3c8c).iter().enumerate().take(10_000) {
+            let (Some(id), Some(name)) = (id_of(t), t.get(0x3c8d)) else { continue };
+            let name = name.text();
+            if i == 0 || name.is_empty() || name == "Layer0" {
+                continue;
+            }
+            let hidden = t.get(0x3c8e).is_some_and(|h| h.num() != 0);
+            file.layers.insert(id as u32, (name, hidden));
+        }
+    }
+
+    // the model's own view (0x1fa/0x34bc) and the scenes (0x207/0x6d60/0x6d61, one 0x7148 each)
+    file.camera = top.at(&[0x1fa, 0x34bc]).and_then(|c| camera_of(&c));
+    if let Some(list) = top.at(&[0x207, 0x6d60, 0x6d61]) {
+        for p in list.all(0x7148).into_iter().take(1_000) {
+            let name = p.get(0x7153).map(|n| n.text()).unwrap_or_default();
+            let camera = p.at(&[0x714a, 0x34bc]).and_then(|c| camera_of(&c));
+            // the tags it hides: a list of (length byte, id) pairs
+            let hidden_tags = p.get(0x7150).map(|l| {
+                let (d, mut at, mut out) = (l.d, 0usize, Vec::new());
+                while at < d.len() {
+                    let n = d[at] as usize;
+                    if n == 0 || n > 4 || at + 1 + n > d.len() {
+                        break;
+                    }
+                    out.push(d[at + 1..at + 1 + n].iter().rev().fold(0u32, |a, b| (a << 8) | *b as u32));
+                    at += 1 + n;
+                }
+                out
+            });
+            file.scenes.push(crate::skp::SkpScene { name, camera, hidden_tags });
+        }
     }
 
     // definitions and the model's entities
@@ -246,14 +297,19 @@ pub fn parse(d: &[u8], version: String) -> Result<SkpFile> {
         file.materials.insert(id as u32, (name.trim_start_matches("_LC_").to_string(), color));
         if attr("hasTexture").as_deref() == Some("1") {
             file.textured.insert(id as u32);
-            // the base image: the first <mat:image path="./...">
+            // the base image: the first <mat:image path="...">, written as "./file" (inside the material's own folder) or
+            // as "materials/<folder>/file" (from the archive's root; a material may share another's folder)
             let img = xml.find("<mat:image ").and_then(|i| {
-                let j = xml[i..].find("path=\"./")? + i + 8;
-                Some(xml[j..j + xml[j..].find('"')?].to_string())
+                let j = xml[i..].find("path=\"")? + i + 6;
+                let p = &xml[j..j + xml[j..].find('"')?];
+                Some(match p.strip_prefix("./") {
+                    Some(rel) => format!("materials/{name}/{rel}"),
+                    None => p.to_string(),
+                })
             });
             let shown = name.trim_start_matches("_LC_");
             let bytes = match img {
-                Some(p) => read(&format!("materials/{name}/{p}"), MAX_PICTURE).map_err(|why| format!("its picture {p} can't be used: {why}")),
+                Some(p) => read(&p, MAX_PICTURE).map_err(|why| format!("its picture {} can't be used: {why}", p.rsplit('/').next().unwrap_or(&p))),
                 None => Err("its picture isn't named in the file".to_string()),
             };
             if let Err(why) = &bytes {
@@ -276,6 +332,21 @@ pub fn parse(d: &[u8], version: String) -> Result<SkpFile> {
     }
     file.textures = textures;
     Ok(file)
+}
+
+/// A camera record (0x34bc): the eye, the target and the up direction (inches), a perspective flag (0x34c2) and the
+/// field of view in degrees (0x34c4).
+fn camera_of(c: &Node) -> Option<crate::skp::SkpCamera> {
+    let v = |t: u16| -> Option<DVec3> {
+        let f = c.get(t)?.f64s();
+        (f.len() >= 3).then(|| DVec3::new(f[0], f[1], f[2]))
+    };
+    let (eye, target, up) = (v(0x34bd)?, v(0x34be)?, v(0x34bf)?);
+    let fov = c.get(0x34c4)?.f64s().first().copied()?;
+    let perspective = c.get(0x34c2).is_none_or(|p| p.num() != 0);
+    let sane = |p: DVec3| p.is_finite() && p.abs().max_element() < 1e7;
+    let ok = sane(eye) && sane(target) && eye.distance(target) > 1e-6 && up.is_finite() && (up.length() - 1.0).abs() < 1e-3 && (1.0..=170.0).contains(&fov);
+    ok.then_some(crate::skp::SkpCamera { eye, target, up, fov, perspective })
 }
 
 /// A picture from a file, ready to keep: bounded work (a count, a pixel budget; the caller's deadline bounds the time).
@@ -366,6 +437,11 @@ fn entities(e: &Node, keys: &Keys, tiles: &mut HashMap<u64, Vec<f64>>) -> Entiti
         for f in list.all(0xdac) {
             let h = f.get(0x7d0);
             let material = h.and_then(|h| h.get(0x7d1)).map(|m| m.num()).unwrap_or(0);
+            let layer = h.and_then(|h| h.get(0x7d2)).map(|m| m.num()).unwrap_or(0) as u32;
+            // bit 0 of the flags: hidden in SketchUp
+            if h.and_then(|h| h.get(0x7d3)).is_some_and(|f| f.num() & 1 != 0) {
+                continue;
+            }
             let mut rings: Vec<Vec<DVec3>> = Vec::new();
             for lp in f.get(0xdae).map(|l| l.all(0x1194)).unwrap_or_default() {
                 let mut ring = Vec::new();
@@ -394,7 +470,7 @@ fn entities(e: &Node, keys: &Keys, tiles: &mut HashMap<u64, Vec<f64>>) -> Entiti
                 }
             }
             let outer = rings.remove(0);
-            out.faces.push(SkpFace { normal: geom::newell(&outer).normalize_or_zero(), outer, holes: rings, material: material as u32, back: 0, map: None, tex: None, layer: 0 });
+            out.faces.push(SkpFace { normal: geom::newell(&outer).normalize_or_zero(), outer, holes: rings, material: material as u32, back: 0, map: None, tex: None, layer });
         }
     }
     // soft flags for the faces' edges, and loose lines
@@ -439,6 +515,11 @@ fn entities(e: &Node, keys: &Keys, tiles: &mut HashMap<u64, Vec<f64>>) -> Entiti
                     DMat4::IDENTITY
                 };
                 out.instances.push((key, t));
+                // the placement's header: its own paint (0x7d1), tag (0x7d2) and flags (bit 0: hidden in SketchUp)
+                let h = i.get(0x7d0);
+                out.instance_materials.push(h.and_then(|h| h.get(0x7d1)).map_or(0, |m| m.num() as u32));
+                out.instance_layers.push(h.and_then(|h| h.get(0x7d2)).map_or(0, |m| m.num() as u32));
+                out.instance_hidden.push(h.and_then(|h| h.get(0x7d3)).is_some_and(|f| f.num() & 1 != 0));
             }
         }
     }

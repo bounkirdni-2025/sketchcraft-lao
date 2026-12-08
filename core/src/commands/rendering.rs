@@ -15,11 +15,11 @@ impl Engine {
                     None => json!({"found": false, "error": crate::blender::not_found_message(blender.as_deref()), "get": "https://www.blender.org/download/"}),
                 });
             }
-            Command::RenderBlender { blender, samples, mut sun_azimuth, mut sun_altitude, date, time, utc_offset, sun_strength, sky_strength, exposure, denoise, ground, ground_color, background, opts } => {
+            Command::RenderBlender { blender, samples, mut sun_azimuth, mut sun_altitude, date, time, utc_offset, sun_strength, sky_strength, exposure, denoise, ground, ground_color, background, video, start, end, fps, opts } => {
                 let Some(path) = crate::blender::find(blender.as_deref()) else {
                     bail!("{}", crate::blender::not_found_message(blender.as_deref()));
                 };
-                let laid = self.laid_out_view().map(|v| v.model);
+                let laid = self.display_override();
                 let model: &Model = laid.as_ref().unwrap_or(&self.model);
                 if date.is_some() || time.is_some() {
                     let s = sun_at(model, date.as_deref(), time.as_deref(), utc_offset)?;
@@ -46,6 +46,30 @@ impl Engine {
                 if let Some(c) = background.as_deref() {
                     extra["background"] = json!(hex_rgb(c)?);
                 }
+                // a video: the frames of the animation's range (or the ones asked for) at the asked rate
+                let animation = match &video {
+                    Some(v) => {
+                        if !model.anim.has_keys() {
+                            bail!("there is nothing animated: key a group or a component first");
+                        }
+                        if !v.to_ascii_lowercase().ends_with(".mp4") {
+                            bail!("a video goes to an .mp4");
+                        }
+                        let fps = fps.unwrap_or(model.anim.fps).clamp(1.0, 60.0);
+                        let (rs, re) = model.anim.range();
+                        let first = (rs * fps).round() as usize;
+                        let (a, b) = (start.unwrap_or(first), end.unwrap_or(((re * fps).round() as usize).max(first.saturating_add(1))));
+                        crate::animrender::frame_count(a, b)?;
+                        if b > u32::MAX as usize {
+                            bail!("those frame numbers are too large");
+                        }
+                        Some(crate::blender::Animation { start: a as u32, end: b as u32, fps, shift: rs * fps, path: std::path::PathBuf::from(v) })
+                    }
+                    None => None,
+                };
+                // a video's size is even (H.264 wants it)
+                let even = |n: u32| n.clamp(16, 8192) & !1;
+                let (width, height) = if animation.is_some() { (even(opts.width), even(opts.height)) } else { (opts.width.clamp(16, 8192), opts.height.clamp(16, 8192)) };
                 // a new render replaces the last (stopping it if it's still going)
                 self.blender_job = None;
                 let job = crate::blender::start(crate::blender::Setup {
@@ -55,20 +79,35 @@ impl Engine {
                     target: camera.target,
                     fov: camera.fov,
                     sun: sun.to_array(),
-                    width: opts.width.clamp(16, 8192),
-                    height: opts.height.clamp(16, 8192),
+                    width,
+                    height,
                     samples: samples.clamp(1, 16384),
                     extra,
+                    animation,
                 })?;
                 self.blender_job = Some(job);
                 return Ok(json!({"started": true, "blender": path, "samples": samples.clamp(1, 16384)}));
             }
-            Command::BlenderStatus => {
+            Command::BlenderStatus { have } => {
                 let Some(job) = self.blender_job.as_mut() else { return Ok(json!({"running": false})) };
                 let ended = job.poll().cloned();
                 let p = job.progress.lock().map(|p| p.clone()).unwrap_or_default();
                 let mut r = json!({"running": ended.is_none(), "sample": p.sample, "samples": p.samples, "stage": p.stage, "seconds": job.started.elapsed().as_secs_f64()});
+                if let Some((_, to)) = &job.video {
+                    r["frame"] = json!(p.frame);
+                    r["frames"] = json!(p.frames);
+                    if let Some(img) = job.preview(have as u32) {
+                        r["preview"] = json!(img);
+                    }
+                    r["video_path"] = json!(to);
+                }
                 match ended {
+                    Some(Ok(())) if job.video.is_some() => {
+                        r["video"] = json!(job.video.as_ref().map(|v| &v.1));
+                        if job.blend.is_file() {
+                            r["blend"] = json!(job.blend);
+                        }
+                    }
                     Some(Ok(())) => {
                         r["image"] = json!(job.image()?);
                         if job.blend.is_file() {
@@ -86,6 +125,88 @@ impl Engine {
                 }
                 return Ok(json!({}));
             }
+            Command::AnimRender { path, start, end, fps, samples, bounces, mut sun_azimuth, mut sun_altitude, date, time, utc_offset, sun_strength, denoise, exposure, sky_strength, background, ground, ground_color, warmth, opts } => {
+                let model = self.model.clone();
+                if !model.anim.has_keys() {
+                    bail!("there is nothing animated: key a group or a component first");
+                }
+                if date.is_some() || time.is_some() {
+                    let s = sun_at(&model, date.as_deref(), time.as_deref(), utc_offset)?;
+                    if s.altitude < 1.0 {
+                        bail!("the sun is down then ({:.0}° below the horizon); pick a daytime hour", -s.altitude);
+                    }
+                    sun_azimuth = Some(s.azimuth);
+                    sun_altitude = s.altitude;
+                }
+                let fps = fps.unwrap_or(model.anim.fps).clamp(1.0, 60.0);
+                let (rs, re) = model.anim.range();
+                let first = (rs * fps).round() as usize;
+                // one camera for every frame: the one asked for, else the one that frames the model at rest
+                let camera = crate::pt::camera(&model, &opts);
+                let az = sun_azimuth.unwrap_or_else(|| {
+                    let back = glam::DVec3::from(camera.eye) - glam::DVec3::from(camera.target);
+                    back.x.atan2(back.y).to_degrees() + 45.0
+                });
+                let po = crate::pt::PtOpts {
+                    width: opts.width,
+                    height: opts.height,
+                    samples: samples.clamp(1, 4096),
+                    bounces: bounces.clamp(1, 16),
+                    camera,
+                    sun: crate::pt::sun_dir(az, sun_altitude),
+                    sun_strength,
+                    denoise,
+                    exposure: exposure.clamp(0.01, 64.0),
+                    sky_strength: sky_strength.clamp(0.0, 10.0),
+                    background: background.as_deref().map(hex_rgb).transpose()?,
+                    ground,
+                    ground_color: ground_color.as_deref().map(hex_rgb).transpose()?,
+                    warmth: warmth.clamp(-1.0, 1.0),
+                }
+                .limited();
+                // H.264 wants an even size
+                let po = crate::pt::PtOpts { width: po.width & !1, height: po.height & !1, ..po };
+                let (a, b) = (start.unwrap_or(first), end.unwrap_or(((re * fps).round() as usize).max(first.saturating_add(1))));
+                let total = crate::animrender::frame_count(a, b)?;
+                // a new render replaces the last (stopping it if it's still going)
+                self.video_job = None;
+                self.video_job = Some(crate::animrender::start(crate::animrender::Params { model, path: path.clone(), start: a, end: b, fps, opts: po.clone() })?);
+                return Ok(json!({"started": true, "path": path, "frames": total, "fps": fps, "width": po.width, "height": po.height}));
+            }
+            Command::AnimRenderStatus { have } => {
+                let Some(job) = self.video_job.as_ref() else { return Ok(json!({"running": false})) };
+                let s = job.snapshot();
+                let mut r = json!({"running": !s.finished, "done": s.done, "total": s.total, "stage": s.stage, "seconds": job.started.elapsed().as_secs_f64(), "path": job.path});
+                if let Some((n, png)) = &s.preview {
+                    if *n > have {
+                        use base64::Engine as _;
+                        r["preview"] = json!(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png)));
+                        r["preview_frame"] = json!(n);
+                    }
+                }
+                if let Some(p) = &s.saved {
+                    r["saved"] = json!(p);
+                    r["seconds_of_video"] = json!(s.seconds_of_video);
+                }
+                if s.stopped {
+                    r["stopped"] = json!(true);
+                }
+                if let Some(e) = &s.error {
+                    r["error"] = json!(e);
+                    r["ffmpeg_missing"] = json!(s.ffmpeg_missing);
+                }
+                return Ok(r);
+            }
+            Command::AnimRenderStop => {
+                if let Some(job) = self.video_job.as_ref() {
+                    job.stop();
+                }
+                return Ok(json!({}));
+            }
+            Command::AnimRenderFrames { folder } => {
+                let Some(job) = self.video_job.as_ref() else { bail!("there is no video render") };
+                return Ok(json!({"folder": folder, "frames": job.save_frames(&folder)?}));
+            }
             other => return self.run_rendering_model(other),
         }
     }
@@ -95,7 +216,7 @@ impl Engine {
         Ok(match cmd {
             Command::Photoreal { out, samples, bounces, mut sun_azimuth, mut sun_altitude, sun_strength, denoise, exposure, sky_strength, background, ground, ground_color, warmth, date, time, utc_offset, progressive, opts } => {
                 // laid out, the photoreal picture shows what the view shows (an owned copy: `self.pt` changes below)
-                let laid = self.laid_out_view().map(|v| v.model);
+                let laid = self.display_override();
                 let model: &Model = laid.as_ref().unwrap_or(&self.model);
                 let mut sun_note = None;
                 if date.is_some() || time.is_some() {
@@ -142,7 +263,7 @@ impl Engine {
                 let img = if progressive {
                     // same picture as last time? keep adding to it
                     // switching to or from the laid-out parts changes the picture, though not the model
-                    let key = format!("{}{}|{:?}|{:?}|{}|{}|{}|{}|{}", self.revision, self.laid_out.as_ref().map(|r| format!("L{:?}{:?}", r.ids, r.gap)).unwrap_or_default(), po.camera.eye, po.camera.target, po.camera.fov, po.width, po.height, po.sun, po.bounces) + &format!("|{}|{}|{}|{:?}|{}|{:?}|{}", po.sun_strength, po.exposure, po.sky_strength, po.background, po.ground, po.ground_color, po.warmth);
+                    let key = format!("{}{}|{:?}|{:?}|{}|{}|{}|{}|{}", self.revision, self.laid_out.as_ref().map(|r| format!("L{:?}{:?}", r.ids, r.gap)).unwrap_or_default() + &format!("A{:?}", self.anim_at), po.camera.eye, po.camera.target, po.camera.fov, po.width, po.height, po.sun, po.bounces) + &format!("|{}|{}|{}|{:?}|{}|{:?}|{}", po.sun_strength, po.exposure, po.sky_strength, po.background, po.ground, po.ground_color, po.warmth);
                     let (p, img) = crate::pt::progressive(self.pt.take(), key, model, &po);
                     spp = p.spp;
                     self.pt = Some(p);

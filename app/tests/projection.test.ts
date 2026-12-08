@@ -122,6 +122,7 @@ describe("where it is offered, and what it says", () => {
         file: {},
         edit: {},
         open: new Proxy({}, { get: (_t, k) => () => calls.push(String(k)) }),
+        anim: { available: false },
       }) as never;
     expect(buildMenuActions(ctx(0))["tools.projecttexture"].enabled).toBe(false);
     const on = buildMenuActions(ctx(1));

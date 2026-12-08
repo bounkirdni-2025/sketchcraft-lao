@@ -369,6 +369,7 @@ pub fn changes(before: &Model, after: &Model) -> Dirty {
         photo_guides: _,
         views,
         timeline: _,
+        anim: _,
         annotations,
         units,
         classes,
@@ -380,13 +381,14 @@ pub fn changes(before: &Model, after: &Model) -> Dirty {
         drafting,
         // what the cut plan buys is never drawn on a sheet
         cut_stock: _,
+        plugin_data: _,
         sheets: _,
         sheet_items: _,
         title_blocks: _,
         deadline: _,
         remaps: _,
     } = before;
-    // (cages are drawn through the faces they make; guides, photo points, the timeline and the axes are never
+    // (cages are drawn through the faces they make; guides, photo points, the timeline, the animation keys and the axes are never
     // drawn on paper; sheets and their items are drawn per page, and a viewport's own settings are its cache key)
     let mut d = Dirty::default();
     if *units != after.units || drafting.line_types != after.drafting.line_types || drafting.extra != after.drafting.extra {

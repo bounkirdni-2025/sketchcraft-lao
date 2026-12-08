@@ -13,7 +13,7 @@ import { LANGUAGE_IDS, LANGUAGE_TABLE } from "./languages";
 export type MenuItem =
   | { sep: true }
   /** runs an action. `label` is a message id (locale-en.ts), `text` a name that is the same in every language. */
-  | { id: string; label?: string; text?: string; kind?: "check" | "radio"; tool?: boolean }
+  | { id: string; label?: string; text?: string; kind?: "check" | "radio"; tool?: boolean; /** a key shown beside it when the shortcuts list has none (the Key menu's, which the animation handles itself) */ hint?: string }
   | { label: string; items: MenuItem[] }
   /** items that come and go: the commands of the plugins that are on */
   | { slot: "plugins" };
@@ -44,7 +44,9 @@ export const EXPORT_FORMATS: [string, string][] = [
 ];
 
 export const FACE_STYLES = ["textured", "physical", "shaded", "monochrome", "hiddenline", "wireframe"] as const;
-export const BACKGROUNDS = ["default", "grey", "paper", "blueprint", "night"] as const;
+export const BACKGROUNDS = ["sky", "daylight", "default", "grey", "paper", "blueprint", "night"] as const;
+/** a background's name, as the Styles panel says it ("default" is the plain one with a grid; "sky" is sky and ground) */
+export const bgLabel = (b: string) => (b === "sky" ? "menu.bg.default" : b === "daylight" ? "app.bg.daylight" : b === "default" ? "app.bg.default" : `menu.bg.${b}`);
 export const LAYOUTS = ["floating", "classic", "side", "web", "desktop"] as const;
 export const LANGUAGES = ["system", ...LANGUAGE_IDS] as const;
 
@@ -126,7 +128,7 @@ export const MENUS: Menu[] = [
     items: [
       { label: "menu.workspaces", items: [...WORKSPACES.map((w): MenuItem => ({ id: `ws.${w.id}`, label: `app.ws.${w.id}.name`, kind: "radio" }))] },
       { label: "menu.faceStyle", items: FACE_STYLES.map((f) => act(`view.face.${f}`, `menu.face.${f}`, "radio")) },
-      { label: "menu.background", items: BACKGROUNDS.map((b) => act(`view.bg.${b}`, `menu.bg.${b}`, "radio")) },
+      { label: "menu.background", items: BACKGROUNDS.map((b) => act(`view.bg.${b}`, bgLabel(b), "radio")) },
       SEP,
       act("view.shadows", "menu.shadows", "check"),
       act("view.hidden", "menu.hiddenGeometry", "check"),
@@ -153,6 +155,7 @@ export const MENUS: Menu[] = [
       { label: "menu.scrollWheel", items: [...WHEEL_MODES.map((m) => act(`view.wheel.${m}`, `menu.wheel.${m}`, "radio")), SEP, act("view.mouse", "menu.mouseCustomize")] },
       act("view.customize", "menu.customizeWs"),
       SEP,
+      act("win.settings", "menu.settings"),
       act("win.themes", "menu.themes"),
       { label: "language.label", items: LANGUAGES.map((l): MenuItem => (l === "system" ? act("lang.system", "language.system", "radio") : { id: `lang.${l}`, text: LANGUAGE_TABLE[l].name, kind: "radio" })) },
     ],
@@ -268,6 +271,11 @@ export const MENUS: Menu[] = [
       act("win.info", "menu.entityInfo"),
       act("win.uveditor", "menu.uvEditor"),
       SEP,
+      act("win.graph", "win.graph"),
+      act("win.dopesheet", "win.dopesheet"),
+      act("win.display", "win.display"),
+      SEP,
+      act("win.settings", "menu.settings"),
       act("win.themes", "menu.themes"),
       act("win.keyeditor", "menu.customize"),
       act("win.spacemouse", "menu.spacemouse"),
@@ -290,6 +298,36 @@ export const MENUS: Menu[] = [
     ],
   },
 ];
+
+/** The Key menu: only in the Animate workspace (#412), between Tools and Window. */
+export const KEY_MENU: Menu = {
+  id: "key",
+  label: "menu.key",
+  items: [
+    { id: "key.set", label: "key.set", hint: "S" },
+    { id: "key.translate", label: "key.translate", hint: "⇧W" },
+    { id: "key.rotate", label: "key.rotate", hint: "⇧E" },
+    { id: "key.scale", label: "key.scale", hint: "⇧R" },
+    SEP,
+    { id: "key.auto", label: "key.auto", kind: "check" },
+    act("key.delete", "key.delete"),
+    act("key.copy", "key.copy"),
+    act("key.paste", "key.paste"),
+    SEP,
+    {
+      label: "key.tangents",
+      items: [act("key.tan.auto", "anim.interp.auto"), act("key.tan.linear", "anim.interp.linear"), act("key.tan.stepped", "anim.interp.stepped"), act("key.tan.flat", "anim.interp.flat")],
+    },
+    act("key.bake", "key.bake"),
+  ],
+};
+
+/** The menus to show in a workspace: the Key menu comes with Animate. */
+export function menusFor(workspace: string): Menu[] {
+  if (workspace !== "animate") return MENUS;
+  const at = MENUS.findIndex((m) => m.id === "window");
+  return [...MENUS.slice(0, at), KEY_MENU, ...MENUS.slice(at)];
+}
 
 /** every item that runs something, in menu order (submenus opened) */
 export function leaves(items: MenuItem[] = MENUS.flatMap((m) => m.items)): Extract<MenuItem, { id: string }>[] {

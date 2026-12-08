@@ -1,4 +1,17 @@
 import { LocaleProvider, useLocale } from "./locale";
+import { PlaySession, type PlayHud } from "./play/session";
+import { PlayOverlay, PLAY_PLUGIN } from "./play/overlay";
+import { withoutGroups } from "./play/hide";
+import { findMarkers } from "./play/markers";
+import { animRange, animShown, hasKeys, snap as snapFrame, toFrame } from "./anim";
+import { AnimDriver } from "./animdriver";
+import { animState, setAnim, useAnimPick } from "./animstore";
+import { KIND_CHANNELS, clipboardKeys, copyKeys, deleteKeysAt, pasteKeys, setKeys, setTangent } from "./animops";
+import { keyedAfter, type Edit } from "./animkey";
+import { TimeSlider } from "./timeslider";
+import { DopeSheetWindow, GraphEditorWindow } from "./dopesheet";
+import { ChannelBox, ChannelPanel, type PanelTab } from "./channelbox";
+import { Sheet, SheetHead } from "./sheet";
 import { Welcome, startWords, welcomeAtStart } from "./welcome";
 import { cleanLabel, cleanText } from "./pluginclean";
 import { glideOn, setGlide as saveGlide } from "./glide";
@@ -13,7 +26,11 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { drainOpenRequests } from "./openrequest";
-import { exec, execPlugin, inTauri, inWasm, loadScene, modelRevision, onMobileApp, sync, type Reply, type Scene, type Vec3 } from "./engine";
+import { oneAtATime } from "./callqueue";
+import { browserSnapshot, exec, execPlugin, inTauri, inWasm, loadScene, modelRevision, onMobileApp, sync, type Reply, type Scene, type Vec3 } from "./engine";
+import { forgetBrowserCopy, loadAutosaveMinutes, readBrowserCopy, saveAutosaveMinutes, worthKeeping, writeBrowserCopy, type BrowserCopy } from "./autosave";
+import { isModelPath } from "./files";
+import { SettingsDialog } from "./settingsdialog";
 import { plainScene } from "./instanced";
 import { clock, LiveLink, rememberLink, rememberedLink, type LinkConfig, type LinkStatus } from "./livelink";
 import { LiveLinkDialog, baseName, linkLine } from "./livelinkdialog";
@@ -57,7 +74,7 @@ import { prepareImage } from "./textures";
 import { savedSettings, store } from "./skins";
 import { PROFILE_IDS, railingCommand, railingSummary, sweepCommand, sweepSummary } from "./assemblies";
 import { AssemblyOptions } from "./assemblyui";
-import { PRESET_NAME_KEY, STYLE_KEY, STYLE_PRESETS, chosenStyle, readChosenStyle, startingStyles, styleForModel } from "./styledefaults";
+import { PRESET_NAME_KEY, STYLE_KEY, STYLE_PRESETS, chosenStyle, presetOf, readChosenStyle, startingStyles, styleForModel } from "./styledefaults";
 import { AiPanel } from "./aibox";
 import { panelTabs, readSideTab, shownTab, SIDE_TAB_KEY, stepTab, type SideTab } from "./sidetabs";
 import { labsAi } from "./labs";
@@ -76,7 +93,7 @@ import { Toolbar } from "./toolbar";
 import { loadPlugins, PluginFormDialog, PluginResultDialog, PluginsDialog, type Plugin } from "./plugins";
 import { usePlugins } from "./useplugins";
 import { MenuBar, type PluginEntry } from "./menubar";
-import { MENUS } from "./menumodel";
+import { menusFor } from "./menumodel";
 import type { WheelMode } from "./viewport/wheel";
 import { loadPrefs, savePrefs, type MousePrefs } from "./viewport/mouseprefs";
 import { MouseDialog } from "./mousedialog";
@@ -191,6 +208,8 @@ function SectionHeight({ api, units, tick }: { api: React.RefObject<ViewportApi 
   );
 }
 
+/** a command that takes longer than this shows the "Working…" sign */
+const BUSY_AFTER_MS = 300;
 const SWATCHES: [number, number, number][] = [
   [0.95, 0.94, 0.91], [0.93, 0.86, 0.72], [0.96, 0.8, 0.7], [0.82, 0.88, 0.8], [0.78, 0.85, 0.93], [0.87, 0.82, 0.92],
   [0.98, 0.93, 0.62], [0.78, 0.78, 0.76], [0.72, 0.16, 0.18], [0.45, 0.28, 0.18], [0.42, 0.55, 0.66], [0.42, 0.6, 0.36],
@@ -207,6 +226,8 @@ export default function App() {
 
 function ModelingApp() {
   const [scene, setScene] = useState<Scene | null>(null);
+  const sceneRef = useRef<Scene | null>(null);
+  sceneRef.current = scene;
   // a new window starts with Select, as SketchUp does: a stray click picks, it never starts drawing
   const [tool, setTool] = useState<Tool>("select");
   const [sel, setSel] = useState<Sel>(EMPTY);
@@ -307,6 +328,10 @@ function ModelingApp() {
   const [positionFace, setPositionFace] = useState<number | null>(null);
   const [showRestore, setShowRestore] = useState(false);
   const [showTimeline, setShowTimeline] = useState(false);
+  /** Window > Display settings: Style, Paint and the Document counts, which were the right panel's (#412) */
+  const [showDisplay, setShowDisplay] = useState(false);
+  /** the right panel's tab in Model and Animate */
+  const [cbTab, setCbTab] = useState<PanelTab>("channels");
   const [showLearn, setShowLearn] = useState(false);
   /** the welcome screen: at launch (unless turned off), and from Help › Welcome… */
   const [showWelcome, setShowWelcome] = useState(() => welcomeAtStart());
@@ -334,6 +359,7 @@ function ModelingApp() {
   trRef.current = tr;
   const [lesson, setLesson] = useState<string | null>(null);
   const [showWs, setShowWs] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
   const [placing, setPlacing] = useState<string | null>(null);
   const [build, setBuildState] = useState<BuildSettings>(loadBuild);
   const setBuild = (b: BuildSettings) => {
@@ -471,7 +497,7 @@ function ModelingApp() {
 
   const refresh = useCallback(async () => (setScene(await loadScene()), liveLinkRef.current?.notify()), []);
 
-  const run = useCallback(
+  const runInner = useCallback(
     async (cmd: Record<string, unknown>): Promise<Reply> => {
       const r = await exec(cmd);
       if (!r.ok) say(r.error ?? trRef.current("app.didntWork"), true);
@@ -484,6 +510,31 @@ function ModelingApp() {
     },
     [refresh, say]
   );
+
+  // a command that takes more than a moment (a big model's undo, a group opened, a tag turned off) shows a small sign that it is working (#559)
+  const [working, setWorking] = useState(0);
+  const withBusy = useCallback(
+    async <T,>(work: () => Promise<T>): Promise<T> => {
+      let shown = false;
+      const timer = window.setTimeout(() => ((shown = true), setWorking((n) => n + 1)), BUSY_AFTER_MS);
+      try {
+        return await work();
+      } finally {
+        window.clearTimeout(timer);
+        if (shown) {
+          // the model on screen is drawn after the scene arrives (the page's thread is busy then): the sign stays until that frame is out
+          // (a hidden tab draws no frames: it doesn't wait for one for long)
+          await new Promise<void>((done) => {
+            window.setTimeout(done, 4000);
+            requestAnimationFrame(() => requestAnimationFrame(() => done()));
+          });
+          setWorking((n) => Math.max(0, n - 1));
+        }
+      }
+    },
+    []
+  );
+  const run = useCallback((cmd: Record<string, unknown>): Promise<Reply> => withBusy(() => runInner(cmd)), [withBusy, runInner]);
 
   // dev builds: the UI tests drive the engine this page runs, then show its answer (the browser engine has no bridge
   // for them to call; tools/demos/lib.mjs, SKETCHCRAFT_ENGINE=wasm)
@@ -498,6 +549,10 @@ function ModelingApp() {
         return r;
       },
       __sketchcraftLoadScene: () => loadScene().then(plainScene),
+      // an action that takes this long, as the busy sign sees it (the UI tests for #559)
+      __sketchcraftBusyFor: (ms: number) => withBusy(() => new Promise<void>((done) => window.setTimeout(done, ms))),
+      // a light look at the scene (a big model's plain copy is too heavy to send to a test): ids, names and counts
+      __sketchcraftSceneInfo: () => loadScene().then((s) => ({ groups: s.groups.map((g) => ({ id: g.id, name: g.name, parent: g.parent ?? null })), instances: s.instances.map((i) => ({ id: i.id, name: i.name, parent: i.parent ?? null })), faces: s.faces.length, tris: s.triFace.length, activeGroup: s.activeGroup ?? null, editing: s.editing ?? null, tags: s.tags, maxFace: s.faces.reduce((m, f) => Math.max(m, f.id), 0) })),
     });
   }, [refresh]);
 
@@ -514,7 +569,7 @@ function ModelingApp() {
   }, [refresh]);
   const runForPlugin = useCallback(
     async (cmd: Record<string, unknown>, plugin?: Plugin): Promise<Reply> => {
-      const r = await execPlugin(cmd, plugin?.name);
+      const r = await execPlugin(cmd, plugin?.id);
       if (!r.ok) {
         const said = cleanLabel(r.error, 300) || trRef.current("app.didntWork");
         say(plugin ? trRef.current("app.pluginSays").replace("{name}", () => String(cleanLabel(plugin.name, 40))).replace("{text}", () => String(said)) : said, true);
@@ -528,7 +583,44 @@ function ModelingApp() {
   );
   // what a plugin says is shown as the plugin's, never in the app's own voice
   const sayAs = useCallback((plugin: Plugin, t: string, bad?: boolean, undo?: boolean) => say(plugin.builtin ? t : trRef.current("app.pluginSays").replace("{name}", () => String(cleanLabel(plugin.name, 40))).replace("{text}", () => String(t)), bad, undo), [say]);
-  const { plugins, setPlugins, pluginShown, setPluginShown, pluginRuns, toolSession, pluginTool, pluginForm, runningPlugins, reloadPlugins, livePlugins, pluginButtons, runPluginCommand } = usePlugins({ sel, scene, tool, setTool, say, sayAs, runForPlugin, refresh });
+  const { plugins, setPlugins, pluginShown, setPluginShown, pluginRuns, toolSession, pluginTool, pluginForm, runningPlugins, reloadPlugins, livePlugins, pluginButtons, runPluginCommand } = usePlugins({ sel, setSel, scene, tool, setTool, say, sayAs, runForPlugin, refresh, appCommand: (pid, cid) => (pid === PLAY_PLUGIN && cid === "play" ? (startPlayRef.current(), true) : false) });
+  // Play mode (#413): the view walks the model. It is an app mode the Play mode download turns on; the plugin's own commands only place spawn points and triggers
+  const startPlayRef = useRef<() => void>(() => {});
+  const playSession = useRef<PlaySession | null>(null);
+  const [playHud, setPlayHud] = useState<PlayHud | null>(null);
+  // while it plays, spawn points and triggers are not drawn (they are for the builder)
+  const playing = playHud != null;
+  const viewScene = useMemo(() => (playing && scene ? withoutGroups(scene, findMarkers(scene).ids) : scene), [playing, scene]);
+  const stopPlay = useCallback(() => playSession.current?.stop(), []);
+  // a new picture of the model (an animation pose) is what Play collides with; closing the window ends Play
+  useEffect(() => {
+    if (scene) playSession.current?.setScene(scene);
+  }, [scene]);
+  useEffect(() => () => playSession.current?.stop(), []);
+  startPlayRef.current = () => {
+    if (playSession.current?.active) return;
+    const sc = sceneRef.current;
+    const rig = api.current?.playRig();
+    if (!sc || !sc.positions.length) return say(tr("play.empty"), true);
+    if (!rig) return say(tr("play.parallel"), true);
+    // the model's own animation plays while you walk, as a picture of it (nothing is edited)
+    const hasAnim = hasKeys(sc.anim);
+    const s = new PlaySession({
+      rig,
+      scene: sc,
+      onHud: setPlayHud,
+      onEnd: () => {
+        playSession.current = null;
+        setPlayHud(null);
+        void refresh();
+      },
+      anim: hasAnim ? { range: animRange(sc.anim), show: async (time) => void (await exec({ cmd: "anim_show", time }), await refresh()) } : undefined,
+    });
+    playSession.current = s;
+    s.start();
+    if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__sketchcraftPlay = s;
+  };
+
   // every shortcut change re-renders the app (so tool tips and the ? sheet show the new keys); plugin commands can be given keys too
   useKeymap();
   const pluginCommandDefs = livePlugins.flatMap((pl) => pl.commands.map((c) => ({ id: `plugin:${pl.id}:${c.id}`, label: c.label, group: "Plugins" as const, key: "" })));
@@ -756,14 +848,68 @@ function ModelingApp() {
   useEffect(() => {
     refresh();
     // pick up edits Claude makes over MCP
+    // one poll at a time: a slow answer is waited for, not asked again every 700 ms behind it (#551)
+    const poll = oneAtATime(sync);
     const id = window.setInterval(async () => {
-      if (await sync()) {
+      if (await poll().catch(() => false)) {
         await refresh();
         say(trRef.current("app.modelUpdated"));
       }
     }, 700);
     return () => window.clearInterval(id);
   }, [refresh, say]);
+
+  // Autosave (#521): every few minutes, when the model changed since the last one. The browser keeps a copy in its
+  // own storage (the model lives only in the tab); the desktop saves your file, once it has a name.
+  const [autosaveMin, setAutosaveMinState] = useState(() => loadAutosaveMinutes(inWasm));
+  const setAutosaveMin = (m: number) => {
+    setAutosaveMinState(m);
+    saveAutosaveMinutes(m);
+  };
+  const autosavedRev = useRef(-1);
+  const autosaveFile = useRef(currentFile);
+  autosaveFile.current = currentFile;
+  const autosaveCounts = useRef({ faces: 0, edges: 0 });
+  autosaveCounts.current = { faces: scene?.faces.length ?? 0, edges: scene?.edgeList.length ?? 0 };
+  useEffect(() => {
+    // the revision the model opened at isn't a change: nothing to keep until something is done to it
+    if (autosavedRev.current === -1) autosavedRev.current = modelRevision();
+    if (!autosaveMin) return;
+    const id = window.setInterval(async () => {
+      const r = modelRevision();
+      if (r === autosavedRev.current) return;
+      if (inWasm) {
+        const { faces, edges } = autosaveCounts.current;
+        if (!worthKeeping(faces, edges)) return;
+        const text = await browserSnapshot();
+        if (text && (await writeBrowserCopy(text)) !== null) autosavedRev.current = r;
+      } else if (isModelPath(autosaveFile.current)) {
+        const done = await exec({ cmd: "save", path: autosaveFile.current });
+        if (done.ok) autosavedRev.current = r;
+      }
+    }, autosaveMin * 60_000);
+    return () => window.clearInterval(id);
+  }, [autosaveMin]);
+  // the browser's copy from the last visit, offered on the welcome screen
+  const [browserCopy, setBrowserCopy] = useState<BrowserCopy | null>(null);
+  useEffect(() => {
+    if (inWasm)
+      void readBrowserCopy().then((c) => {
+        setBrowserCopy(c);
+        // offered even to someone who turned the welcome screen off: it's their work
+        if (c) setShowWelcome(true);
+      });
+  }, []);
+  const restoreBrowserCopy = async (c: BrowserCopy) => {
+    setShowWelcome(false);
+    setBrowserCopy(null);
+    const r = await run({ cmd: "open", data: c.text });
+    if (!r.ok) return;
+    autosavedRev.current = modelRevision();
+    api.current?.fitSoon();
+    await refresh();
+    say(tr("autosave.restored"));
+  };
 
   // drop selections that no longer exist
   useEffect(() => {
@@ -807,6 +953,52 @@ function ModelingApp() {
   // Layout: the paper covers the 3D view, which stays loaded (and paused) underneath
   const inLayout = wsId === "layout";
   wsIdRef.current = wsId;
+  // Animate (#412): offered when the Animation timeline plugin is installed and on, or the model has keys (the same rule as the
+  // dope sheet had in the Previz timeline); it stays while it is the workspace you are in
+  const animOn = animShown(scene, livePlugins.some((p) => p.id === "animation-timeline"));
+  const animateWs = wsId === "animate";
+  const shownWorkspaces = WORKSPACES.filter((w) => w.id !== "animate" || animOn || animateWs);
+  const animWindows = useAnimPick((a) => (a.sheet ? 1 : 0) + (a.graph ? 2 : 0));
+  const autoKeyOn = useAnimPick((a) => a.autoKey);
+  // Auto key: a move, turn or stretch of a keyed object sets a key at the playhead instead of editing the model
+  const auto = useRef({ on: false, scene: null as Scene | null });
+  auto.current = { on: animateWs && autoKeyOn, scene };
+  const vpRun = useCallback(
+    async (cmd: Record<string, unknown>): Promise<Reply> => {
+      const A = auto.current;
+      const name = String(cmd.cmd);
+      if (!A.on || !A.scene || !["move", "rotate", "scale"].includes(name) || cmd.copies || !Array.isArray(cmd.ids)) return run(cmd);
+      const all = cmd.ids as number[];
+      const keyed = all.filter((id) => A.scene!.anim?.tracks[String(id)]);
+      if (!keyed.length) return run(cmd);
+      const other = all.filter((id) => !keyed.includes(id));
+      const fps = A.scene.anim?.fps ?? 24;
+      const at = snapFrame(animState().time, fps);
+      const edit: Edit | null =
+        name === "move"
+          ? { cmd: "move", by: cmd.by as [number, number, number] }
+          : name === "rotate"
+            ? { cmd: "rotate", center: cmd.center as [number, number, number], axis: cmd.axis as [number, number, number], angle: Number(cmd.angle) }
+            : { cmd: "scale", center: cmd.center as [number, number, number], factor: Array.isArray(cmd.factor) ? (cmd.factor as [number, number, number]) : ([Number(cmd.factor), Number(cmd.factor), Number(cmd.factor)] as [number, number, number]) };
+      const chans = name === "move" ? KIND_CHANNELS.translate! : [...(name === "rotate" ? KIND_CHANNELS.rotate! : KIND_CHANNELS.scale!), ...KIND_CHANNELS.translate!];
+      const b = await exec({ cmd: "begin_batch" });
+      let n = 0;
+      for (const id of keyed) {
+        const r = await exec({ cmd: "anim_eval", time: at, ids: [id] });
+        const p = (r.poses as { position: number[]; rotation: number[]; scale: number[]; pivot: number[] }[] | undefined)?.[0];
+        if (!r.ok || !p) continue;
+        const v = keyedAfter({ position: p.position as [number, number, number], rotation: p.rotation as [number, number, number], scale: p.scale as [number, number, number], pivot: p.pivot as [number, number, number] }, edit);
+        const values = Object.fromEntries(chans.map((c) => [c, v[c]!]));
+        if ((await exec({ cmd: "anim_key", ids: [id], time: at, values })).ok) n++;
+      }
+      const end = await exec(b.ok && typeof b.batch === "number" ? { cmd: "end_batch", id: b.batch } : { cmd: "end_batch" });
+      if (other.length) await run({ ...cmd, ids: other });
+      await refresh();
+      if (n) say(trRef.current("anim.keyed").replace("{n}", () => String(n)).replace("{f}", () => String(toFrame(at, fps))));
+      return end;
+    },
+    [run, refresh, say],
+  );
   const L = useLayout({ active: inLayout, scene, run, say });
   const openLayout = () => {
     setShowSheets(false);
@@ -1111,7 +1303,7 @@ function ModelingApp() {
       { id: "view.glide", label: tr(glide ? "palette.glideOff" : "palette.glideOn"), hint: hn("menu.camera", "palette.d.glide"), run: () => setGlide(!glide) },
       { id: "view.vertexcolors", label: tr("menu.vertexColors"), hint: hn("menu.view", "palette.d.vertexColors"), run: () => setStyles((s) => ({ ...s, vertexColors: s.vertexColors === false })) },
       toggle("hideRest", tr("palette.hideRest"), "view.hiderest"),
-      ...WORKSPACES.map((w) => ({ id: `ws.${w.id}`, label: tr("keys.cmd.workspace").replace("{name}", () => String(tr(`app.ws.${w.id}.name`))), hint: tr(`app.ws.${w.id}.blurb`), run: () => switchWs(w.id) })),
+      ...shownWorkspaces.map((w) => ({ id: `ws.${w.id}`, label: tr("keys.cmd.workspace").replace("{name}", () => String(tr(`app.ws.${w.id}.name`))), hint: tr(`app.ws.${w.id}.blurb`), run: () => switchWs(w.id) })),
       ...(scene?.views ?? []).map((v) => ({ label: tr("palette.gotoScene").replace("{name}", () => String(v.name)), hint: tr("palette.g.scenes"), run: () => void showView(v) })),
     ];
     // each shows the key it has now
@@ -1139,6 +1331,33 @@ function ModelingApp() {
     showLeft: oneSidebar(layout) ? ws.showLeft || ws.showRight : ws.showLeft,
     showRight: oneSidebar(layout) ? ws.showLeft || ws.showRight : ws.showRight,
     leftTabs: panelTabs(wsId, layout),
+    anim: {
+      on: animateWs,
+      available: animOn || animateWs,
+      autoKey: autoKeyOn,
+      key: (kind) => {
+        const ids = [...sel.groups, ...sel.instances];
+        if (!ids.length) return say(tr("anim.pick"), true);
+        const fps = scene?.anim?.fps ?? 24;
+        const at = snapFrame(animState().time, fps);
+        void setKeys(run, ids, at, fps, KIND_CHANNELS[kind]).then((r) => r.ok && say(tr("anim.keyed").replace("{n}", () => String(ids.length)).replace("{f}", () => String(toFrame(at, fps)))));
+      },
+      toggleAuto: () => setAnim({ autoKey: !animState().autoKey }),
+      deleteKeys: () => void deleteKeysAt(run, [...sel.groups, ...sel.instances], animState().time),
+      copyKeys: () => {
+        const n = copyKeys(scene?.anim, [...sel.groups, ...sel.instances], snapFrame(animState().time, scene?.anim?.fps ?? 24));
+        say(n ? tr("key.copied").replace("{n}", () => String(n)) : tr("key.nothingToCopy"), !n);
+      },
+      pasteKeys: () => {
+        const fps = scene?.anim?.fps ?? 24;
+        void pasteKeys([...sel.groups, ...sel.instances], animState().time, fps).then((n) => (void refresh(), say(tr("anim.keyed").replace("{n}", () => String(n)).replace("{f}", () => String(toFrame(snapFrame(animState().time, fps), fps))))));
+      },
+      canPaste: clipboardKeys() != null,
+      tangent: (i) => {
+        const fps = scene?.anim?.fps ?? 24;
+        void setTangent(scene?.anim, [...sel.groups, ...sel.instances], snapFrame(animState().time, fps), i).then((n) => (void refresh(), say(n ? tr("key.tangentSet").replace("{n}", () => String(n)) : tr("key.noKeysHere"), !n)));
+      },
+    },
     desktop: inTauri,
     textureCraft,
     file: {
@@ -1231,6 +1450,9 @@ function ModelingApp() {
     mesh: (op) => void meshOp(op),
     setLanguage: setPreference,
     open: {
+      graphEditor: () => setAnim({ graph: true }),
+      dopeSheet: () => setAnim({ sheet: true }),
+      displaySettings: () => setShowDisplay(true),
       restore: () => setShowRestore(true),
       render: () => setShowRender("photo"),
       renderBlender: () => setShowRender("blender"),
@@ -1264,6 +1486,7 @@ function ModelingApp() {
       thicken: () => void askThicken(),
       plugins: () => (reloadPlugins(), setShowPlugins(true)),
       themes: () => setShowSkins(true),
+      settings: () => setShowSettings(true),
       keys: () => setShowKeys(true),
       keyEditor: () => setShowKeyEditor(true),
       spaceMouse: () => setShowSpaceMouse(true),
@@ -1284,13 +1507,17 @@ function ModelingApp() {
   ];
   // Desktop on a Mac: the menus go to the system menu bar
   const nativeMenus = layout === "desktop" && hasNativeMenus();
-  useNativeMenus(nativeMenus, MENUS, menuActions, pluginEntries, tr);
+  useNativeMenus(nativeMenus, menusFor(wsId), menuActions, pluginEntries, tr);
 
   const learnCtx = useLearnCtx(scene, wsId, section, !!styles.byTag, { theme: skin.id, layout, pluginRuns, figure });
   const docName = currentFile ? currentFile.split("/").pop()!.replace(/\.sketchcraft$/, "") : tr("app.untitled");
   const selCount = selIds(sel).length;
   // a picked model dimension is shown in Entity Info like a selection (#445); picking geometry lets go of it
   const dimPicked = usePickedDimension() != null && !!scene?.annotations.some((a) => a.kind === "dimension" && a.id === pickedDimension());
+  // picking a dimension shows its fields: the Channel Box's Attributes tab holds them
+  useEffect(() => {
+    if (dimPicked) setCbTab("attributes");
+  }, [dimPicked]);
   useEffect(() => {
     if (selCount > 0) pickDimension(null);
   }, [selCount]);
@@ -1324,7 +1551,7 @@ function ModelingApp() {
         <span>{tr("app.preset")}</span>
         <select
           className="units-select"
-          value=""
+          value={presetOf(styles)}
           onChange={(e) => {
             const p = STYLE_PRESETS.find((x) => x.name === e.target.value);
             if (p) setStyles((s) => ({ ...s, ...p.styles }));
@@ -1541,30 +1768,69 @@ function ModelingApp() {
   );
   // Arch: the sizes the next wall, room, door, window, stair, roof or column is drawn at (the build tools' own settings)
   const archBuild = (k: Tool) => (scene ? <BuildOptions tool={k} build={build} setBuild={setBuild} units={scene.units || "m"} scene={scene} run={run} compact /> : null);
-  const inspector = (
+  // the animation shelf at the end of the tool bar in Animate (#412)
+  const shelfIcon = (paths: string, color = "#6b5cff") => `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 22 22" fill="none" stroke="${color}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`)}`;
+  const animShelf = [
+    { id: "shelf:key", name: tr("anim.setKey"), icon: shelfIcon('<path d="M11 3l6 8-6 8-6-8z"/>'), run: () => menuActions["key.set"]?.run() },
+    { id: "shelf:auto", name: tr("anim.autoKey"), icon: shelfIcon('<circle cx="11" cy="11" r="5.5" fill="currentColor"/>', autoKeyOn ? "#e5484d" : "#8a8ea0"), run: () => setAnim({ autoKey: !animState().autoKey }) },
+    { id: "shelf:graph", name: tr("win.graph"), icon: shelfIcon('<path d="M3 18c4 0 4-12 8-12s4 12 8 12"/><path d="M3 3v15h16"/>'), run: () => setAnim({ graph: !animState().graph }) },
+    { id: "shelf:dope", name: tr("win.dopesheet"), icon: shelfIcon('<path d="M3 6h16M3 11h16M3 16h16"/><path d="M7 4l2 2-2 2-2-2zM13 9l2 2-2 2-2-2zM9 14l2 2-2 2-2-2z"/>'), run: () => setAnim({ sheet: !animState().sheet }) },
+    { id: "shelf:trail", name: tr("shelf.trail"), icon: shelfIcon('<path d="M3 17c5-1 6-9 9-9s3 6 7 4"/><circle cx="19" cy="12" r="1.5"/>', "#b8bbc7"), run: () => say(tr("shelf.trailOff"), true) },
+    { id: "shelf:play", name: tr("shelf.playMode"), icon: shelfIcon('<path d="M7 4l11 7-11 7z"/>'), run: () => (livePlugins.some((p) => p.id === PLAY_PLUGIN) ? startPlayRef.current() : say(tr("shelf.playOff"), true)) },
+  ];
+  // the Model panel's pieces (position, size, turn and flip typed; the modeling actions; paint; layers): the Channel Box's Attributes tab
+  // in Model and Animate, and the old panel's body in the layouts that keep it
+  const modelPanelEl = scene && (
+    <ModelPanel
+      scene={scene}
+      sel={sel}
+      run={run}
+      box={selCount > 0 ? api.current?.selectionBox(sel) ?? null : null}
+      header={<EntityInfo scene={scene} sel={sel} run={run} modeling />}
+      actions={arrangeButtons}
+      paint={
+        <>
+          {paintSwatches}
+          {texturesPanel}
+        </>
+      }
+      layers={<Tags scene={scene} sel={sel} run={run} byTag={!!styles.byTag} setByTag={(on) => setStyles((s) => ({ ...s, byTag: on }))} />}
+      component={<ComponentSettings scene={scene} sel={sel} run={run} help={false} />}
+    />
+  );
+  // Model and Animate: the right panel is the Channel Box (#412). The Classic tray and the Web layout keep the panels they had.
+  const channelBoxOn = !!scene && !inLayout && layout !== "web" && layout !== "side" && (wsId === "animate" || (wsId === "model" && !trayOn));
+  const channelEl = scene && channelBoxOn && (
+    <ChannelPanel
+      tab={cbTab}
+      setTab={setCbTab}
+      attributes={
+        selCount > 0 ? (
+          modelPanelEl
+        ) : dimPicked ? (
+          <DimensionInfo scene={scene} run={run} />
+        ) : (
+          <>
+            <p className="cb-empty-title cb-pad">{tr("cb.selectSomething")}</p>
+            <div className="section model-layers" data-testid="tags-always">
+              <div className="section-title">{tr("model.layers")}</div>
+              <Tags scene={scene} sel={sel} run={run} byTag={!!styles.byTag} setByTag={(on) => setStyles((s) => ({ ...s, byTag: on }))} />
+            </div>
+          </>
+        )
+      }
+      outliner={outlinerEl}
+    >
+      <ChannelBox scene={scene} sel={sel} run={run} refresh={refresh} api={api} animate={wsId === "animate"} onToast={say} onGraph={() => setAnim({ graph: true })} onDisplay={() => setShowDisplay(true)} />
+    </ChannelPanel>
+  );
+  const oldInspector = (
     <>
         {inLayout && scene && <LayoutInspector page={L.page} viewport={L.viewport} item={L.item} scene={scene} run={run} setViewport={L.setViewport} setItem={L.setItem} />}
         {!inLayout && (
         <>
         {scene && selCount === 0 && dimPicked && <DimensionInfo scene={scene} run={run} />}
-        {scene && wsId === "model" && selCount > 0 && (
-          <ModelPanel
-            scene={scene}
-            sel={sel}
-            run={run}
-            box={api.current?.selectionBox(sel) ?? null}
-            header={<EntityInfo scene={scene} sel={sel} run={run} modeling />}
-            actions={arrangeButtons}
-            paint={
-              <>
-                {paintSwatches}
-                {texturesPanel}
-              </>
-            }
-            layers={<Tags scene={scene} sel={sel} run={run} byTag={!!styles.byTag} setByTag={(on) => setStyles((s) => ({ ...s, byTag: on }))} />}
-            component={<ComponentSettings scene={scene} sel={sel} run={run} help={false} />}
-          />
-        )}
+        {scene && wsId === "model" && selCount > 0 && modelPanelEl}
         {scene && wsId === "design" && (
           <DesignPanel
             picked={selCount}
@@ -1685,6 +1951,9 @@ function ModelingApp() {
         )}
     </>
   );
+  // faces and edges alone (no object picked) keep their Entity Info panel: the Channel Box is for objects
+  const partsOnly = sel.faces.length + sel.edges.length > 0 && sel.groups.length + sel.instances.length === 0;
+  const inspector = channelEl && !partsOnly ? channelEl : oldInspector;
 
   const sidePanel = (
     <aside className="panel left">
@@ -1776,7 +2045,7 @@ function ModelingApp() {
           </div>
           {!nativeMenus && (
             <div className="su-menus">
-              <MenuBar menus={MENUS} actions={menuActions} plugins={pluginEntries} onOpenPlugins={() => void loadPlugins().then(setPlugins, () => {})} />
+              <MenuBar menus={menusFor(wsId)} actions={menuActions} plugins={pluginEntries} onOpenPlugins={() => void loadPlugins().then(setPlugins, () => {})} />
             </div>
           )}
           <input ref={fileRef} type="file" accept=".obj,.skp,.fbx,.dxf" hidden onChange={(e) => e.target.files?.[0] && importFile(e.target.files[0])} />
@@ -1787,7 +2056,7 @@ function ModelingApp() {
             <Logo />
             <span className="brand-name">SketchCraft</span>
             <span className="sep">/</span>
-            <MenuBar menus={MENUS} actions={menuActions} plugins={pluginEntries} onOpenPlugins={() => void loadPlugins().then(setPlugins, () => {})} />
+            <MenuBar menus={menusFor(wsId)} actions={menuActions} plugins={pluginEntries} onOpenPlugins={() => void loadPlugins().then(setPlugins, () => {})} />
             <span className="doc">{docName}</span>
             {linkStatus.on && (
               <button className="linklive" data-state={linkStatus.error ? "error" : linkStatus.busy ? "busy" : "ok"} onClick={() => setShowLiveLink(true)} title={`${baseName(linkStatus.path ?? "")}: ${linkLine(linkStatus, tr, clock)}`}>
@@ -1805,7 +2074,7 @@ function ModelingApp() {
             )}
           </div>
           <div className="ws-switch" role="tablist" aria-label={tr("app.workspace")}>
-            {WORKSPACES.map((w) => (
+            {shownWorkspaces.map((w) => (
               <button key={w.id} role="tab" aria-selected={wsId === w.id} className={wsId === w.id ? "on" : ""} title={tr(`app.ws.${w.id}.blurb`)} onClick={() => switchWs(w.id)}>
                 {tr(`app.ws.${w.id}.name`)}
               </button>
@@ -1873,7 +2142,7 @@ function ModelingApp() {
             setStyles((s) => ({ ...s, help: false }));
             say(tr("app.helpHidden"));
           }}
-          scene={scene}
+          scene={viewScene}
           tool={tool}
           setTool={chooseTool}
           sel={sel}
@@ -1889,7 +2158,7 @@ function ModelingApp() {
           setVPaint={setVPaint}
           tpaint={tpaint}
           setTPaint={setTPaint}
-          run={run}
+          run={vpRun}
           onMeasure={(label, value) => setMeasure({ label, value })}
           onContext={(x, y) => setMenu({ x, y })}
           onToast={say}
@@ -1932,7 +2201,7 @@ function ModelingApp() {
                 </button>
               )}
               <select className="su-ws" value={wsId} onChange={(e) => switchWs(e.target.value as typeof wsId)} aria-label={tr("app.workspace")} title={tr("app.workspace")}>
-                {WORKSPACES.map((w) => (
+                {shownWorkspaces.map((w) => (
                   <option key={w.id} value={w.id}>
                     {tr(`app.ws.${w.id}.name`)}
                   </option>
@@ -1973,7 +2242,7 @@ function ModelingApp() {
 
         {!inLayout && (
         <>
-        <Toolbar groups={ws.tools} tool={tool} choose={(id) => chooseTool(id as Tool)} vertical={ws.dock === "left"} oneColumn={layout === "web"} reserve={layout === "desktop" ? 210 : 0} iconStyle={layout === "side" ? "workshop" : "default"} grow={ws.dock === "bottom" ? "up" : "down"} onCustomize={() => setShowWs(true)} extra={pluginButtons}>
+        <Toolbar groups={ws.tools} tool={tool} choose={(id) => chooseTool(id as Tool)} vertical={ws.dock === "left"} oneColumn={layout === "web"} reserve={layout === "desktop" ? 210 : 0} iconStyle={layout === "side" ? "workshop" : "default"} grow={ws.dock === "bottom" ? "up" : "down"} onCustomize={() => setShowWs(true)} extra={animateWs ? [...pluginButtons, ...animShelf] : pluginButtons}>
           <label className="chip" style={{ background: hex(color) }} title={tr("app.paintColor")}>
             <input type="color" value={hex(color)} onChange={(e) => (setColor(unhex(e.target.value)), chooseTool("paint"))} />
           </label>
@@ -2109,9 +2378,36 @@ function ModelingApp() {
         <UpdateCard />
         <PluginsMovedNotice />
         {scene && showTimeline && <TimelinePanel scene={scene} run={run} api={api} setTool={chooseTool} onToast={say} onClose={() => setShowTimeline(false)} />}
+        {scene && (animateWs || animWindows > 0) && <AnimDriver scene={scene} run={run} refresh={refresh} sel={sel} onToast={say} keys={animateWs} />}
+        {scene && (animWindows & 1) !== 0 && <DopeSheetWindow scene={scene} run={run} refresh={refresh} sel={sel} onToast={say} onClose={() => setAnim({ sheet: false })} />}
+        {scene && (animWindows & 2) !== 0 && <GraphEditorWindow scene={scene} run={run} refresh={refresh} sel={sel} onToast={say} onClose={() => setAnim({ graph: false })} />}
+        {scene && showDisplay && (
+          <Sheet onClose={() => setShowDisplay(false)} label={tr("win.display")} className="display-settings" width={440}>
+            <SheetHead title={tr("win.display").replace(/…$/, "")} note={tr("display.note")} />
+            <div className="display-body" data-testid="display-settings">
+              {documentSection}
+              <div className="section">
+                <div className="section-title">{tr("uv.mode.paint")}</div>
+                {paintSwatches}
+              </div>
+              {texturesPanel}
+            </div>
+            <div className="sheet-actions">
+              <button className="btn primary" onClick={() => setShowDisplay(false)}>
+                {tr("cut.close")}
+              </button>
+            </div>
+          </Sheet>
+        )}
         {showWelcome && (
           <Welcome
             recent={recentFiles()}
+            copy={browserCopy}
+            onCopy={(c) => void restoreBrowserCopy(c)}
+            onForgetCopy={() => {
+              setBrowserCopy(null);
+              void forgetBrowserCopy();
+            }}
             onClose={() => setShowWelcome(false)}
             onStart={async (s) => {
               setShowWelcome(false);
@@ -2206,6 +2502,13 @@ function ModelingApp() {
         {scene && loftPanel && <LoftPanel key={loftPanel.group ?? "new"} sel={sel} run={run} group={loftPanel.group} onSay={say} onClose={() => setLoftPanel(null)} />}
         {scene && <FlipbookBar scene={scene} run={run} refresh={refresh} busy={runningPlugins.length > 0} />}
         {scene?.laid_out && <LaidOutBar laid={scene.laid_out} selected={selIds(sel)} units={scene.units || "m"} onBack={backFromLaidOut} />}
+        {playHud && <PlayOverlay hud={playHud} onLeave={stopPlay} />}
+        {working > 0 && (
+          <div className="working" role="status" aria-live="polite">
+            <span className="working-spin" aria-hidden="true" />
+            {tr("app.working")}
+          </div>
+        )}
         {toast && (
           <div className={`toast ${toast.bad ? "bad" : ""}`} role={toast.bad ? "alert" : "status"} title={toast.bad && !toast.undo ? tr("app.toastDismiss") : undefined} onClick={toast.bad && !toast.undo ? () => setToast(null) : undefined}>
             {toast.text}
@@ -2225,6 +2528,7 @@ function ModelingApp() {
               return c && c.clientHeight ? c.clientWidth / c.clientHeight : 1.6;
             })()}
             name={(currentFile?.split("/").pop() ?? "model").replace(/\.sketchcraft$/, "")}
+            anim={scene?.anim}
             onClose={() => setShowRender(false)}
             onToast={say}
             startBlender={showRender === "blender"}
@@ -2279,6 +2583,23 @@ function ModelingApp() {
           </div>
         )}
         {showSpaceMouse && <SpaceMouseDialog onClose={() => setShowSpaceMouse(false)} />}
+        {showSettings && (
+          <SettingsDialog
+            units={scene?.units || "m"}
+            onUnits={(u) => void run({ cmd: "units", units: u })}
+            styles={styles}
+            onStyles={(p) => setStyles((st) => ({ ...st, ...p }))}
+            autosave={autosaveMin}
+            onAutosave={setAutosaveMin}
+            inBrowser={inWasm}
+            hasModel={!!scene}
+            onThemes={() => (setShowSettings(false), setShowSkins(true))}
+            onWorkspace={() => (setShowSettings(false), setShowWs(true))}
+            onMouse={() => (setShowSettings(false), setShowMouse(true))}
+            onKeys={() => (setShowSettings(false), setShowKeyEditor(true))}
+            onClose={() => setShowSettings(false)}
+          />
+        )}
         {showPalette && <CommandPalette commands={commands()} onClose={() => setShowPalette(false)} />}
         {showLocation && (
           <LocationDialog
@@ -2310,10 +2631,11 @@ function ModelingApp() {
             }}
           />
         )}
+        {scene && animateWs && <TimeSlider scene={scene} sel={sel} run={run} onToast={say} />}
         {menu && scene && <ContextMenu x={menu.x} y={menu.y} close={() => setMenu(null)} items={contextItems(scene, sel, run, setSel, () => api.current?.fit(), api.current?.sectionPlane(), (id) => api.current?.editCage(id), say, { subdivide: askSubdivide, subdBox: addSubdBox, projectTexture: askProjection, positionTexture: askPosition, simplify: askSimplify }, menuActions, tr)} />}
       </main>
 
-      {!merged && <aside className="panel right">{trayOn && !inLayout ? <ClassicTray panels={trayPanels} open={trayOpen} onToggle={toggleTray} /> : inspector}</aside>}
+      {!merged && <aside className="panel right">{trayOn && !inLayout && !channelBoxOn ? <ClassicTray panels={trayPanels} open={trayOpen} onToggle={toggleTray} /> : inspector}</aside>}
       {layout !== "web" && (
         <>
           {/* the panels' inner edges: drag to make them wider or narrower (#338) */}

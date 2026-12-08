@@ -53,6 +53,7 @@ await story('Loft a vase from three circles, then edit it', async () => {
   await key('Escape');
   await click([-6, -3.5, 0]);
   await wait(400);
+  await p.getByTestId('cb-tab-attributes').click(); // Entity Info is under the Channel Box's Attributes tab
   const edit = p.getByRole('button', { name: 'Edit loft…' });
   check((await edit.count()) === 1, 'Entity Info offers Edit loft… on the loft');
   await edit.click();

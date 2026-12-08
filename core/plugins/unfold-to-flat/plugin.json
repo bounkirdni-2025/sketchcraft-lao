@@ -1,0 +1,20 @@
+{
+  "name": "Unfold to flat",
+  "version": "1.0.0",
+  "requires": "0.3.17",
+  "author": "SketchCraft",
+  "description": "Lay selected faces or a group flat on the ground as a net: for cutting patterns, cardboard models, papercraft and sheet metal. Splits where a net would overlap, optional glue tabs and dashed folds, each piece its own group. The model is not changed.",
+  "commands": [
+    {
+      "id": "unfold-to-flat",
+      "label": "Unfold to flat…",
+      "hint": "Select faces or a group, then lay them flat as a net beside the model",
+      "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#6b6f7d\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"9\" y=\"3\" width=\"6\" height=\"6\"/><rect x=\"3\" y=\"9\" width=\"6\" height=\"6\"/><rect x=\"9\" y=\"9\" width=\"6\" height=\"6\"/><rect x=\"15\" y=\"9\" width=\"6\" height=\"6\"/><rect x=\"9\" y=\"15\" width=\"6\" height=\"6\"/></svg>"
+    },
+    {
+      "id": "unfold-to-flat-sample",
+      "label": "Unfold to flat: sample",
+      "hint": "Draw a hip roof to try Unfold to flat on"
+    }
+  ]
+}

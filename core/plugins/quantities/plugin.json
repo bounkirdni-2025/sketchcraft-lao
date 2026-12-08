@@ -1,0 +1,25 @@
+{
+  "name": "Quantities",
+  "version": "1.0.0",
+  "requires": "0.3.17",
+  "author": "SketchCraft",
+  "description": "Counts and measures what is in the model and lists it as a table: for each tag, material, component or top-level group, the count, face area, volume (solids only, never a guess), edge length, and a cost from a unit price you type per row (per area, volume, length or each). Measures the selection or the whole model; copy the table or save it as CSV. The groupings and prices are kept in the model, so the next report is one click.",
+  "commands": [
+    {
+      "id": "quantities-report",
+      "label": "Quantities: report…",
+      "hint": "Count, area, volume, edge length and cost by tag, material, component or group",
+      "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#6b6f7d\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4\" y=\"3\" width=\"16\" height=\"18\" rx=\"2\"/><path d=\"M4 8h16M4 13h16M10 8v13\"/></svg>"
+    },
+    {
+      "id": "quantities-again",
+      "label": "Quantities: report again",
+      "hint": "The same grouping and prices as last time, with no questions (the selection if there is one)"
+    },
+    {
+      "id": "quantities-sample",
+      "label": "Quantities: sample room",
+      "hint": "A 4 × 5 m room: a slab, four walls, three windows, a rug, tagged and painted, to try the report on"
+    }
+  ]
+}

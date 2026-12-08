@@ -100,6 +100,9 @@ fn main() {
             std::process::exit(if r["ok"] == true { 0 } else { 1 });
         }
         Some("bridge") => {
+            std::thread::spawn(|| {
+                sketchcraft::safety::sweep_render_leftovers();
+            });
             let port = flag(&args, "--port").and_then(|p| p.parse().ok()).unwrap_or(5175);
             let mut live = sketchcraft::live::Live::open(sketchcraft::live::default_doc());
             live.as_person_view();

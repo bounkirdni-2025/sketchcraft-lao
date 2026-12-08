@@ -6,6 +6,104 @@ What changed in each SketchCraft release, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.3.17] - 2026-12-07
+
+### Added
+- **Cabinets (a plugin download).** **Cabinet builder: new run…** splits a run along a wall (a picked edge, or a length) into
+  base, wall or tall boxes, evenly or by widths you list, each with doors, a drawer stack, open shelves, a sink base or a
+  filler; height, depth, toe kick, carcass and back thickness, face frame or frameless, the reveal and a front colour are
+  settings, and base runs can have a countertop with an overhang and end panels. Every board is its own named solid group, so
+  **Cut list** reads a kitchen straight away; a run is capped at 24 boxes and one Undo takes it away. **Cabinet builder: edit
+  cabinet…** reads a cabinet's numbers back from the cabinet and rebuilds it in place, and **Cabinet builder: sample
+  kitchen** builds a 3 m run with a sink base, a drawer stack, a countertop and wall cabinets. The plugin needs SketchCraft
+  0.3.17. Refs #543.
+- **Quantities (a plugin download).** **Quantities: report…** measures the selection or the whole model and groups it by
+  tag, material, component or top-level group: a count, the face area, the volume of solids (a non-solid shows "—" and
+  "not solid", never a guess), the length of edges, and a cost from a unit price per row (per area, volume, length or
+  each). Copy the table or save it as CSV. The grouping and prices are kept in the model, so **Quantities: report again**
+  is one click, and **Quantities: sample room** builds a 4 × 5 m room to try it on. The plugin needs SketchCraft 0.3.17.
+  New engine commands `quantities` (read-only, the measuring) and `plugin_data` (a small text a plugin keeps in the model).
+  Saved CSV files from any plugin now start with a UTF-8 byte order mark, so Excel reads "m²" and "×" right. Refs #544.
+- **Render the animation as a video.** When a model has keys, the Render window has an **Image / Animation** switch.
+  **Animation** adds **Frames … to …** (the Animate range to start with) at a frame rate, and keeps Size, Quality and
+  Sun. **Render video…** asks where to save an .mp4, then draws every frame with the photoreal path tracer from the
+  window's view (the model posed at each frame; nothing is edited and nothing goes on the Undo list), showing the newest
+  frame and "N of M frames"; **Stop** saves nothing, and the .mp4 only appears once it is whole. Without ffmpeg it says
+  so and offers to save the frames as pictures. **Render with Blender** in Animation mode hands Blender the animation as
+  keyframes (nested groups, each turning about its centre; hidden objects as held hide keys) and Blender writes the .mp4
+  itself. The Dope Sheet's Export now offers .mp4 as well as .gif. Refs #412.
+- **Edges to tubes (a plugin download).** Select edges, an arc or a curve and choose **File › Plugins › Edges to tubes…**
+  to get a solid round or square tube along each run: handrails, pipes, wires, cables and frames. Pick the diameter (or
+  width and height), the sides around a round tube, **Mitred (joined)** corners or **Separate pieces** (a tube for every
+  edge), **Capped**, **Open** or **Rounded** ends, **Each run in its own group** or **All in one group**, and whether to
+  remove the original edges. It works on a bent run, an arc and a 3D path such as a stair rail; every tube is a closed
+  solid, one Undo takes them all away, and a run takes at most 500 edges (1500 in one go). **Edges to tubes: sample rail**
+  draws a bent run, an arc and a stair rail path to try it on. For plugins, `polygons` gains `exact`: each face is made as
+  given, so a flat face looking down stays looking down and a face never cuts into a flat face beside it, which a
+  complete closed shell needs; the plugin needs SketchCraft 0.3.17. Refs #532.
+- **Unfold to flat (a plugin download).** Select faces, or a group (a box, a roof, a lampshade, a duct), and choose
+  **File › Plugins › Unfold to flat…** to lay them flat on the ground beside the model as a net, for cutting patterns,
+  cardboard models, papercraft and sheet metal. Faces unfold along the edges they share, the flattest folds first; where
+  a net would run over itself it is cut there and carried on as another piece, and the pieces are laid out apart from
+  each other. Each piece is a group of its own; the folds are marked with dashed lines, the cut edges can get glue tabs, and
+  a sheet thickness makes each piece a solid sheet the Cut list can read. The model is not changed and one Undo removes the
+  net. **Unfold to flat: sample** draws a hip roof to try it on. It needs SketchCraft 0.3.17. Refs #533.
+- **Selection filters (a plugin download).** Narrow a selection or select everything of a kind: **Keep only edges / faces /
+  groups / components**, **Keep only a tag…**, **Keep only a material…**, **Select all of the same component**, **Select all
+  faces with this material**, **Invert the selection**, **Select connected** and **Select by size…** (faces under or over an
+  area, edges shorter or longer than a length). With nothing selected a filter looks at the whole open group. Selecting only
+  highlights: it never changes the model and is not an undo step. For plugin authors: `ctx.select({ faces, edges, groups,
+  instances })` sets the selection, and the read-only `entities` command lists what is in the open group (faces with area,
+  material and tag; edges with length; groups; components).
+- **Blueprint trace (a plugin download).** Turn a floor-plan picture (a PNG or JPEG, a clean export or a scan) into a model.
+  **File › Plugins › Blueprint trace…**: pick the picture (or **Use the sample**), click the two ends of a length you know
+  on the plan and type it to set the scale, and a form says what was found (walls, doors, windows, passages, stairs) and
+  how many rooms they close in, with the findings drawn over the picture, before anything is built. **Build** makes the
+  rooms, walls, doors and windows with `floorplan_build` (stairs are optional, and climb to a floor you add later), then
+  runs the model check and tells you about a room that isn't closed in or has no door to it. One Undo takes the build
+  back. It is plain image analysis with no machine learning, for one floor of straight walls. On the 25 generated plans
+  it was tuned on (so these are the optimistic end), walls are 94 to 100% right in every drawing style, doors and windows
+  92 to 100% on clean drawings, and on blurry, rotated scans about 3 in 4 doors found are real and a scan's thin stair
+  lines are mostly lost (36% found), so the preview is there to be looked at. For plugins and the AI/MCP, the engine gains `trace_plan` (read a plan picture:
+  walls with thickness, door swings and widths, windows, stair runs, in pixels); the plugin needs SketchCraft 0.3.17.
+  Refs #530.
+- **Play mode (a plugin download).** Press **Play** (File > Plugins, or the tool bar button) and walk the model in first
+  person: eye height, gravity, jumping, stairs and ramps up to a step, walls and tables that stop you, a fly toggle (F),
+  Shift to run, Space to jump or fly up, the mouse to look (drag where the mouse can't be captured), Esc to leave with
+  the view, the camera and the model as they were. The model's own animation plays while you walk, and what moves is
+  solid where it is. **Place spawn point…** says where Play starts (else at the camera); **Add trigger…** and **Make
+  trigger from group…** make volumes that show a message when you walk into them. Collision looks only at what is near,
+  so a big model stays smooth. The walking and collision are adapted from Openworld. Needs SketchCraft 0.3.17. Refs #413.
+- **Object animation in the engine (the start of the animation timeline plugin).** Groups and components can carry keyframes
+  on position, rotation, scale and visibility, each key with its own curve (linear, stepped, auto spline or flat) and
+  easing. The keys are saved in the model file (a file without them is unchanged, and older files open as before) and are
+  changes on top of the model: working out a pose never edits it. New commands `anim_key`, `anim_clear`, `anim_range`,
+  `anim_info` and `anim_eval` (a time in, poses out) work for plugins and the AI/MCP. Refs #412.
+- **Animation timeline (a plugin download): the dope sheet.** Inside the Previz timeline (File > Timeline…): a time ruler and
+  playhead, play, stop and loop, the frame rate and range, and one row per animated group or component with its keys.
+  Pick groups or components and press **S** (or Set key) to key them at the playhead; type a value to key one channel;
+  drag a key to another frame; change a key's curve and easing. Scrubbing and playing show the in-between poses without
+  editing the model or adding undo steps (the new `anim_show` command), and Stop puts it back. The dope sheet shows when
+  the plugin is installed, or when a model already has keys. The plugin adds **Set key…** (a form) and **Clear keys**, and
+  needs SketchCraft 0.3.17. Refs #412.
+- **Animation: graph editor, export, glTF tracks.** The dope sheet has a **Graph** view: one channel's curve of the picked
+  object, drawn from the engine's own maths (the new read-only `anim_curve`), with its keys on it; picking a key opens the
+  same inspector (value, curve, easing). **Export** renders every frame of the range, posed, to a GIF (or an MP4 with
+  ffmpeg) with the new `anim_export` command, which is the person's alone like `animate`. GLB export now carries the
+  animation: each animated group or component becomes a node (nested ones inside their parent) with translation,
+  rotation and scale tracks, one sample per frame, and hidden is a scale of zero; a model with no keys exports exactly
+  as before. A group animated inside another animated group now moves first and is then carried by the outer one. Refs #412.
+- **Scatter (a plugin download).** Select a component (or several, to mix them) and the faces or terrain group to scatter
+  them over, then **File › Plugins › Scatter…** places them at random spots on it: a number, or a number per square metre,
+  with a seed (the same seed always gives the same layout), a minimum spacing, a size range, a random turn about up, and
+  an option to lean with the surface or stay upright. Faces with a chosen material, or in groups on a chosen tag, can be
+  kept out, and so can walls and undersides. A second form tells you how many will be placed, and how many didn't fit the
+  spacing, before anything is built; one run is capped at 5000. It works on flat faces and on terrain made from
+  contours; the copies are instances of your components, in one group, and one Undo takes them all away. **Scatter:
+  sample hill** draws a hill, a tree and a painted path to try it on. For plugins, the engine gains `place_many` (many
+  placements of one component in one go, each with a point, an up direction, a turn and a size) and `faces` reports each
+  face's tag; the plugin needs SketchCraft 0.3.17. Refs #485.
+
 ## [0.3.16] - 2026-12-04
 
 Your language: the app speaks seven more languages (Bahasa Indonesia, Nederlands, ไทย, Tiếng Việt, 한국어, Polski and
@@ -1675,7 +1773,8 @@ The first build with installers (never published as a release).
   import and export, and PNG renders with dimensions and labels.
 - Installers for macOS, Windows and Linux, and the CLI for each.
 
-[Unreleased]: https://github.com/jasonsutter87/sketchcraft/compare/v0.3.16...HEAD
+[Unreleased]: https://github.com/jasonsutter87/sketchcraft/compare/v0.3.17...HEAD
+[0.3.17]: https://github.com/jasonsutter87/sketchcraft/compare/v0.3.16...v0.3.17
 [0.3.16]: https://github.com/jasonsutter87/sketchcraft/compare/v0.3.15...v0.3.16
 [0.3.15]: https://github.com/jasonsutter87/sketchcraft/compare/v0.3.14...v0.3.15
 [0.3.14]: https://github.com/jasonsutter87/sketchcraft/compare/v0.3.13...v0.3.14

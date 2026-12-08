@@ -2,6 +2,8 @@ target/
 out/
 *.png
 !docs/*.png
+!core/tests/data/blueprint/*.png
+!core/plugins/*/*.png
 !brand/*.png
 !examples/*.png
 # also a node_modules symlink (a worktree sharing the main checkout's), which "node_modules/" would not match
