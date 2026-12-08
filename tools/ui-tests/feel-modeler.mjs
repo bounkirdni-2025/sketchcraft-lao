@@ -390,7 +390,7 @@ await story('Four Views: draw in Top, push in Perspective', async () => {
   await viewButton('Top');
   // the regression from #349's review: click the bottom-right pane, press a view: that pane changes, not the top-left
   // (the way up to the view bar crosses the top panes)
-  const br = inPane(3, 0.9, 0.9);
+  const br = inPane(3, 0.7, 0.6); // (the Value box sits in the pane's bottom-right corner)
   await p.mouse.click(br[0], br[1]);
   await viewButton('Top');
   let names = await p.locator('.quad-pane span').allTextContents();
@@ -399,7 +399,7 @@ await story('Four Views: draw in Top, push in Perspective', async () => {
   await viewButton('Right');
   // Fit in each flat pane frames the box, square on (never tilted)
   for (const i of [0, 2, 3]) {
-    const q = inPane(i, 0.9, 0.9);
+    const q = inPane(i, 0.7, 0.6);
     await p.mouse.click(q[0], q[1]);
     await viewButton('Fit');
   }

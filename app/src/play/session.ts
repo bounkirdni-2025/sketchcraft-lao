@@ -228,9 +228,14 @@ export class PlaySession {
         true,
       );
     }
+    let last: [number, number] | null = null;
     on<MouseEvent>(window, "mousemove", (e) => {
+      const was = last;
+      last = [e.clientX, e.clientY];
       if (!this.locked && !(e.buttons & 1)) return; // pointer lock, or drag when it isn't available
-      this.body.turn(e.movementX || 0, e.movementY || 0);
+      // dragging has no pointer lock, and some browsers (headless Chromium on Linux) report movementX as 0 for it: the pointer's own travel does
+      const drag = !this.locked && was != null;
+      this.body.turn(drag ? e.clientX - was[0] : e.movementX || 0, drag ? e.clientY - was[1] : e.movementY || 0);
     });
     on(document, "pointerlockchange", () => {
       this.locked = document.pointerLockElement === el;

@@ -108,7 +108,7 @@ await story('a crate component, copied in a row', async () => {
   const comp = await scene();
   check(comp.faces.filter((f) => f.group == null).length === 0, `triple-click had picked the whole box: no loose faces left (${comp.faces.filter((f) => f.group == null).length})`);
   const s0 = await scene();
-  check((await p.locator('.section-title', { hasText: /Crate|Component/ }).count()) > 0, 'and the new component is selected, ready to move (SketchUp: "Replace selection")');
+  check(/Crate|Component/.test(await p.getByTestId('cb-name').inputValue().catch(() => '')), 'and the new component is selected, ready to move (SketchUp: "Replace selection")');
   // M, click its corner, move along red, tap Option/Ctrl for a copy, click
   await key('Escape');
   await key('m');

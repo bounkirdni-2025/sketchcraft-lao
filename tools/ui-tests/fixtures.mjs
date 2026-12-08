@@ -185,7 +185,7 @@ check(s.instances.length === 0, 'and Undo takes it away');
 // selecting one group must not make the page reload the scene over and over (Entity info's volume
 // question once went through run(), which reloaded the scene, which asked again: a loop)
 await key('Escape');
-await p.locator('[role="tab"]', { hasText: 'Outliner' }).click();
+await p.locator('#side-tab-outliner').click(); // (the Channel Box has an Outliner tab too)
 await p.locator('.orow', { hasText: 'Room 1' }).first().click();
 await wait(500);
 let reloads = 0;

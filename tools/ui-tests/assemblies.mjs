@@ -37,6 +37,7 @@ await story('a railing along a path, its settings in Entity Info', async () => {
   void s;
   await click([1.5, 0, 0.875]);
   await wait(600);
+  await p.getByTestId('cb-tab-attributes').click(); // the settings are under the Channel Box's Attributes tab
   const title = await p.locator('.part-settings-title').first().textContent().catch(() => '');
   check(/Railing/.test(title ?? ''), `Entity Info shows the railing's settings ("${title}")`);
 });
