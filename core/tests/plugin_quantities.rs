@@ -174,3 +174,24 @@ fn plugin_data_is_kept_with_the_model() {
     assert!(ok(&mut f, json!({"cmd":"plugin_data","plugin":"quantities"}))["value"].is_null());
     std::fs::remove_dir_all(&home).ok();
 }
+
+/// A plugin keeps and reads only its own notes, and an agent reads them as data. Hardening for 0.3.17.
+#[test]
+fn a_plugin_reaches_only_its_own_data() {
+    use sketchcraft::policy::Caller;
+    let mut e = Engine::new();
+    let a = |e: &mut Engine, v: Value| e.exec_value_as_from(&Caller::Plugin, v, Some("Plugin A"));
+    let b = |e: &mut Engine, v: Value| e.exec_value_as_from(&Caller::Plugin, v, Some("plugin-b"));
+    assert_eq!(a(&mut e, json!({"cmd":"plugin_data","plugin":"plugin-a","value":"secret"}))["ok"], true);
+    // the other plugin asking for it by name is refused, and asking with no name reads its own (empty) notes
+    assert_eq!(b(&mut e, json!({"cmd":"plugin_data","plugin":"plugin-a"}))["ok"], false);
+    assert_eq!(b(&mut e, json!({"cmd":"plugin_data","plugin":"plugin-a","value":"x"}))["ok"], false);
+    assert!(b(&mut e, json!({"cmd":"plugin_data"}))["value"].is_null());
+    assert_eq!(a(&mut e, json!({"cmd":"plugin_data"}))["value"], "secret");
+    // no plugin named by the app: refused
+    assert_eq!(e.exec_value_as_from(&Caller::Plugin, json!({"cmd":"plugin_data","plugin":"plugin-a"}), None)["ok"], false);
+    // an agent gets the text marked as data
+    let ws = sketchcraft::policy::Workspace::anywhere();
+    let r = e.exec_value_as(&Caller::Mcp(ws), json!({"cmd":"plugin_data","plugin":"plugin-a"}));
+    assert_eq!(r["value"]["untrusted_text"][0], "secret", "{r}");
+}

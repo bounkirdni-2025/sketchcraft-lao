@@ -72,6 +72,15 @@ const DEFER_ABOVE: usize = 30_000;
 /// How long a change of a big model waits for the next one before it is written (the app's poll, every 0.7 s, writes it then).
 const DEFER_FOR: Duration = Duration::from_millis(1500);
 
+impl Drop for Live {
+    /// A change of a big model still waiting to be written is written when the document goes away.
+    fn drop(&mut self) {
+        if self.deferred_since.is_some() {
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.flush_deferred())).ok();
+        }
+    }
+}
+
 /// One agent call in progress (see `Live::begin_call`).
 struct CallMode {
     snap: crate::commands::CallSnapshot,
@@ -668,6 +677,12 @@ impl Live {
                 self.set_notice(format!("Couldn't save your model: {e}"));
             }
         }
+    }
+
+    /// The program is ending (the app quitting, the bridge stopping): write a change still waiting. The app calls this
+    /// itself, because its process exits without dropping what it holds.
+    pub fn flush_on_exit(&mut self) {
+        self.flush_deferred();
     }
 
     /// What a closed batch that shrank the model a lot, or ran something destructive, forces a backup for.

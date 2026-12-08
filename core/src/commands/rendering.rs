@@ -58,8 +58,11 @@ impl Engine {
                         let fps = fps.unwrap_or(model.anim.fps).clamp(1.0, 60.0);
                         let (rs, re) = model.anim.range();
                         let first = (rs * fps).round() as usize;
-                        let (a, b) = (start.unwrap_or(first), end.unwrap_or(((re * fps).round() as usize).max(first + 1)));
+                        let (a, b) = (start.unwrap_or(first), end.unwrap_or(((re * fps).round() as usize).max(first.saturating_add(1))));
                         crate::animrender::frame_count(a, b)?;
+                        if b > u32::MAX as usize {
+                            bail!("those frame numbers are too large");
+                        }
                         Some(crate::blender::Animation { start: a as u32, end: b as u32, fps, shift: rs * fps, path: std::path::PathBuf::from(v) })
                     }
                     None => None,
@@ -163,7 +166,7 @@ impl Engine {
                 .limited();
                 // H.264 wants an even size
                 let po = crate::pt::PtOpts { width: po.width & !1, height: po.height & !1, ..po };
-                let (a, b) = (start.unwrap_or(first), end.unwrap_or(((re * fps).round() as usize).max(first + 1)));
+                let (a, b) = (start.unwrap_or(first), end.unwrap_or(((re * fps).round() as usize).max(first.saturating_add(1))));
                 let total = crate::animrender::frame_count(a, b)?;
                 // a new render replaces the last (stopping it if it's still going)
                 self.video_job = None;

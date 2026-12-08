@@ -139,6 +139,26 @@ fn percent_decode(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
+/// Ending the bridge with a stop request (SIGTERM, SIGINT) lets it write what is still waiting first.
+mod stop_signals {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static ASKED: AtomicBool = AtomicBool::new(false);
+    #[cfg(unix)]
+    extern "C" fn on_signal(_: libc::c_int) {
+        ASKED.store(true, Ordering::SeqCst);
+    }
+    pub fn install() {
+        #[cfg(unix)]
+        unsafe {
+            libc::signal(libc::SIGTERM, on_signal as extern "C" fn(libc::c_int) as libc::sighandler_t);
+            libc::signal(libc::SIGINT, on_signal as extern "C" fn(libc::c_int) as libc::sighandler_t);
+        }
+    }
+    pub fn asked() -> bool {
+        ASKED.load(Ordering::SeqCst)
+    }
+}
+
 pub fn serve_with(mut live: Live, opts: Options) -> anyhow::Result<()> {
     let port = opts.port;
     let token = opts.token.unwrap_or_else(new_token);
@@ -158,10 +178,16 @@ pub fn serve_with(mut live: Live, opts: Options) -> anyhow::Result<()> {
     let _token_file = TokenFile(token_file.clone(), token.clone());
     eprintln!("sketchcraft bridge on http://127.0.0.1:{port}  (model: {})", live.doc.display());
     eprintln!("token file: {} (send its contents as {TOKEN_HEADER}; the dev page reads it for you)", token_file.display());
+    stop_signals::install();
     loop {
+        if stop_signals::asked() {
+            // a change of a big model still waiting for its write goes to the file before the bridge ends
+            live.flush_on_exit();
+            break;
+        }
         // wake up now and then even when nobody asks for anything, so a plugin run nobody closed is
         // closed and saved on time (the 150 s limit) and not only when the next request comes
-        let mut req = match server.recv_timeout(std::time::Duration::from_secs(2)) {
+        let mut req = match server.recv_timeout(std::time::Duration::from_millis(250)) {
             Ok(Some(r)) => r,
             Ok(None) => {
                 std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| live.housekeeping())).ok();
