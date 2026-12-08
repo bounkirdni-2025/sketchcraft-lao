@@ -814,6 +814,8 @@ pub struct Entities {
     pub instance_materials: Vec<u32>,
     /// each placement's tag, by map index (the same order; 0 or missing: the default)
     pub instance_layers: Vec<u32>,
+    /// each placement hidden in SketchUp (the same order; missing: shown)
+    pub instance_hidden: Vec<bool>,
     /// dimensions (inches)
     pub dims: Vec<SkpDim>,
     /// dimension records the file had that couldn't be placed (an end on a vertex that isn't in this list)
@@ -896,6 +898,16 @@ pub struct SkpFile {
     pub layers: HashMap<u32, (String, bool)>,
     /// where SketchUp's view stood when the file was saved (`camera`)
     pub camera: Option<SkpCamera>,
+    /// the file's scenes (pages), in tab order
+    pub scenes: Vec<SkpScene>,
+}
+
+/// One SketchUp scene: its name and camera, and the tags (by `layers` key) it hides, when it remembers tag visibility.
+#[derive(Debug, Clone, Default)]
+pub struct SkpScene {
+    pub name: String,
+    pub camera: Option<SkpCamera>,
+    pub hidden_tags: Option<Vec<u32>>,
 }
 
 /// SketchUp's camera as the file keeps it (inches): the view it opens on.
@@ -908,6 +920,56 @@ pub struct SkpCamera {
     pub fov: f64,
     pub perspective: bool,
 }
+
+/// The most scenes a file brings in.
+const MAX_SCENES: usize = 200;
+
+/// The file's scenes as saved views (name, camera and, where the scene remembers them, the tags it shows). A scene
+/// with no camera is left out; a name already taken gets a number. Returns how many came in.
+fn add_scenes(m: &mut Model, file: &SkpFile, at: DVec3) -> usize {
+    let mut n = 0;
+    // what one scene's copy of the tag table weighs, worked out before any copy is made; scenes share a budget, so many
+    // scenes of many tags (or very long tag names) can't grow without bound: a scene past it keeps its camera and its tags
+    // are left as they are
+    let per_scene: usize = file.layers.values().map(|(tag, _)| tag.len() + 48).sum();
+    let mut spent = 0usize;
+    let started = crate::clock::Instant::now();
+    for sc in file.scenes.iter().take(MAX_SCENES) {
+        // the command's own limit (an agent's), then this step's: scenes come in a few seconds or not at all
+        crate::deadline::poll();
+        if !person_file() && started.elapsed() > SCENES_MOST {
+            break;
+        }
+        let Some(c) = sc.camera else { continue };
+        let mut name: String = sc.name.chars().take(200).collect();
+        if name.trim().is_empty() {
+            name = format!("Scene {}", n + 1);
+        }
+        let base = name.clone();
+        let mut k = 2;
+        while m.views.iter().any(|v| v.name == name) {
+            name = format!("{base} ({k})");
+            k += 1;
+        }
+        let tags = match &sc.hidden_tags {
+            Some(hidden) if spent + per_scene <= MAX_SCENE_TAG_BYTES => {
+                spent += per_scene;
+                // only the ids that are tags count, looked up in a set (a list of ids that match nothing costs a look each)
+                let hidden: HashSet<u32> = hidden.iter().copied().filter(|id| file.layers.contains_key(id)).collect();
+                Some(file.layers.iter().map(|(id, (tag, _))| (tag.clone(), !hidden.contains(id))).collect::<BTreeMap<String, bool>>())
+            }
+            _ => None,
+        };
+        m.views.push(crate::model::View { name, eye: (at + c.eye * INCH).to_array(), target: (at + c.target * INCH).to_array(), fov: c.fov, photo: None, style: None, tags, hidden: None, section: None, only: None });
+        n += 1;
+    }
+    n
+}
+
+/// All the scenes' copies of the tag table together may weigh this much (bytes of names and bookkeeping).
+const MAX_SCENE_TAG_BYTES: usize = 8 << 20;
+/// How long adding the scenes may take.
+const SCENES_MOST: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// The file's camera: the first CCamera after its class header (the model's own view; scenes keep theirs later).
 /// Its body is the eye, the target and the up direction (9 doubles, inches), two doubles, a perspective flag (a byte)
@@ -1444,6 +1506,30 @@ thread_local! {
     static WORK: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
+thread_local! {
+    /// set while the person imports a file they picked themselves: it may be far bigger (#549), so the size and time
+    /// limits are the person's; an agent's or a plugin's import (and the library's) keeps the tighter ones
+    static PERSON_FILE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether the file being read is one the person picked themselves (see `import_person_file`).
+pub(crate) fn person_file() -> bool {
+    PERSON_FILE.with(|p| p.get())
+}
+
+/// `import` for a file the person picked themselves: the larger limits a big SketchUp model needs (#549).
+pub fn import_person_file(m: &mut Model, d: &[u8], at: DVec3, name: &str) -> Result<ImportSummary> {
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            PERSON_FILE.with(|p| p.set(false));
+        }
+    }
+    PERSON_FILE.with(|p| p.set(true));
+    let _reset = Reset;
+    import(m, d, at, name)
+}
+
 pub(crate) fn out_of_time() -> bool {
     DEADLINE.with(|d| d.get().is_some_and(|t| crate::clock::Instant::now() > t))
 }
@@ -1550,8 +1636,10 @@ pub fn parse(d: &[u8]) -> Result<SkpFile> {
     let newf = major >= 17;
     // a placement carries a 16-byte GUID after its name only from SketchUp 2013 (13) on; 6, 7 and 8 have none (#201)
     let old = major <= 12;
-    // How long the whole read may take, either kind of file: 4 s, plus 4 s per megabyte, never more than 30 s.
-    let allowed = std::time::Duration::from_millis((4000 + (d.len() as u64 * 4000 >> 20)).min(30_000));
+    // How long the whole read may take, either kind of file: 4 s, plus 4 s per megabyte, never more than 30 s, or
+    // 10 minutes for a file the person picked (a 170 MB model can't be read in 30 s, #549).
+    let most = if person_file() { 600_000 } else { 30_000 };
+    let allowed = std::time::Duration::from_millis((4000 + (d.len() as u64 * 4000 >> 20)).min(most));
     let deadline = crate::clock::Instant::now() + allowed;
     DEADLINE.with(|c| c.set(Some(deadline)));
     WORK.with(|w| w.set(0));
@@ -1857,6 +1945,12 @@ pub fn import(m: &mut Model, d: &[u8], at: DVec3, name: &str) -> Result<ImportSu
     let mut screen_notes: Vec<String> = Vec::new();
     let s = DMat4::from_scale(DVec3::splat(INCH));
     let s_inv = DMat4::from_scale(DVec3::splat(1.0 / INCH));
+    // every tag the file has, with SketchUp's visibility, even one nothing is drawn on
+    let mut tags: Vec<_> = file.layers.values().collect();
+    tags.sort();
+    for (name, hidden) in tags {
+        m.tags.entry(name.clone()).or_insert(!*hidden);
+    }
 
     // How SketchUp's structure comes across (#201). A group (a definition SketchUp names "Group#n") and a component
     // that only holds other placements become SketchCraft groups, nested as in the file, so every part inside can be
@@ -1945,7 +2039,7 @@ pub fn import(m: &mut Model, d: &[u8], at: DVec3, name: &str) -> Result<ImportSu
         }
         for (i, (child, t)) in root.instances.iter().enumerate() {
             let own = root.instance_materials.get(i).copied().filter(|k| file.materials.contains_key(k));
-            b.place(m, *child, base * s * *t * s_inv, gid, own, root.instance_layers.get(i).copied().unwrap_or(0), 0);
+            b.place(m, *child, base * s * *t * s_inv, gid, own, root.instance_layers.get(i).copied().unwrap_or(0), root.instance_hidden.get(i).copied().unwrap_or(false), 0);
         }
     }
     placed += b.placed;
@@ -1956,7 +2050,7 @@ pub fn import(m: &mut Model, d: &[u8], at: DVec3, name: &str) -> Result<ImportSu
         let used: HashSet<u32> = file.definitions.values().flat_map(|(_, e)| e.instances.iter().map(|(d, _)| *d)).collect();
         let before = b.placed;
         for &key in file.definitions.keys().filter(|k| !used.contains(k)) {
-            b.place(m, key, base, gid, None, 0, 0);
+            b.place(m, key, base, gid, None, 0, false, 0);
         }
         placed += b.placed - before;
     }
@@ -1975,6 +2069,7 @@ pub fn import(m: &mut Model, d: &[u8], at: DVec3, name: &str) -> Result<ImportSu
     }
     summary.openings_cut = cut_glued_openings(m);
     summary.camera = file.camera.map(|c| ((at + c.eye * INCH).to_array(), (at + c.target * INCH).to_array(), c.fov));
+    summary.scenes = add_scenes(m, &file, at);
     summary.report = build_report(&file, &summary, dims_skipped, texts);
     // drop definitions nothing uses (SketchUp keeps unused ones in the file)
     summary.components = m.definitions.len();
@@ -2191,7 +2286,7 @@ impl Build<'_> {
                     let tag = self.tag(&mut dm, ents.instance_layers.get(i).copied().unwrap_or(0));
                     let iid = dm.new_id();
                     let s = DMat4::from_scale(DVec3::splat(INCH));
-                    dm.instances.insert(iid, Instance { parent: None, def: cid, name: "part".into(), transform: s * *t * s.inverse(), tag, hidden: false, attrs: Default::default() });
+                    dm.instances.insert(iid, Instance { parent: None, def: cid, name: "part".into(), transform: s * *t * s.inverse(), tag, hidden: ents.instance_hidden.get(i).copied().unwrap_or(false), attrs: Default::default() });
                 }
             }
         }
@@ -2208,7 +2303,7 @@ impl Build<'_> {
 
     /// A placement of `key` at `t` (metres, in the model) inside group `parent`: a group unfolded there, or a component
     /// placed there.
-    fn place(&mut self, m: &mut Model, key: u32, t: DMat4, parent: Id, paint: Option<u32>, layer: u32, depth: usize) {
+    fn place(&mut self, m: &mut Model, key: u32, t: DMat4, parent: Id, paint: Option<u32>, layer: u32, hidden: bool, depth: usize) {
         crate::deadline::poll();
         if self.made >= MAX_PLACEMENTS {
             self.left_out += 1;
@@ -2227,13 +2322,13 @@ impl Build<'_> {
             // the group keeps the placement's axes, as SketchUp's do (editing it draws on them)
             let (o, x, y) = (t.w_axis.truncate(), t.x_axis.truncate().normalize_or_zero(), t.y_axis.truncate().normalize_or_zero());
             let axes = (x.length() > 0.5 && y.length() > 0.5 && x.dot(y).abs() < 1e-6).then(|| [o.to_array(), x.to_array(), y.to_array()]);
-            m.groups.insert(gid, crate::model::Group { name, parent: Some(parent), axes, tag, ..Default::default() });
+            m.groups.insert(gid, crate::model::Group { name, parent: Some(parent), axes, tag, hidden, ..Default::default() });
             self.placed += (depth == 0) as usize;
             self.fill_into(m, ents, gid, t, paint);
             let s = DMat4::from_scale(DVec3::splat(INCH));
             for (i, (child, ct)) in ents.instances.iter().enumerate() {
                 let own = ents.instance_materials.get(i).copied().filter(|k| file.materials.contains_key(k)).or(paint);
-                self.place(m, *child, t * s * *ct * s.inverse(), gid, own, ents.instance_layers.get(i).copied().unwrap_or(0), depth + 1);
+                self.place(m, *child, t * s * *ct * s.inverse(), gid, own, ents.instance_layers.get(i).copied().unwrap_or(0), ents.instance_hidden.get(i).copied().unwrap_or(false), depth + 1);
             }
             self.path.pop();
             return;
@@ -2241,7 +2336,7 @@ impl Build<'_> {
         if let Some(cid) = self.component(m, key, paint, depth) {
             let iid = m.new_id();
             let name = if label.is_empty() { "part".to_string() } else { label.clone() };
-            m.instances.insert(iid, Instance { parent: Some(parent), def: cid, name, transform: t, tag, hidden: false, attrs: Default::default() });
+            m.instances.insert(iid, Instance { parent: Some(parent), def: cid, name, transform: t, tag, hidden, attrs: Default::default() });
             self.placed += (depth == 0) as usize;
         }
     }
@@ -2273,6 +2368,8 @@ pub struct ImportSummary {
     pub openings_cut: usize,
     /// the view the file was saved with, placed like the model (metres): eye, target, field of view (degrees)
     pub camera: Option<([f64; 3], [f64; 3], f64)>,
+    /// the file's scenes that came across as saved views
+    pub scenes: usize,
     /// the words of the text labels left out (the first `MAX_LISTED_LABELS`), so they can be added by hand
     pub skipped_labels: Vec<String>,
     /// what came across and what did not, for the person to read (the app's report after an import)
@@ -2714,5 +2811,57 @@ mod tests {
         let (_, pics, ..) = materials(&wild, true);
         // a size that is not a number falls back to a metre, the picture still comes
         assert_eq!((pics[&6].width, pics[&6].height), (39.37, 39.37));
+    }
+
+    fn scenes_file(tags: usize, name_len: usize, scenes: usize, hidden_ids: usize) -> SkpFile {
+        let mut f = SkpFile::default();
+        for t in 0..tags {
+            f.layers.insert(t as u32 + 1, (format!("{t:0>w$}", w = name_len), false));
+        }
+        let cam = SkpCamera { eye: DVec3::new(10.0, 10.0, 10.0), target: DVec3::ZERO, up: DVec3::Z, fov: 35.0, perspective: true };
+        for i in 0..scenes {
+            let hidden = (0..hidden_ids as u32).map(|k| 1_000_000 + k).chain([1, 2]).collect();
+            f.scenes.push(SkpScene { name: format!("s{i}"), camera: Some(cam), hidden_tags: Some(hidden) });
+        }
+        f
+    }
+
+    /// Many scenes of many tags with long names don't each copy the whole tag table: what the views hold stays bounded.
+    /// Hardening for 0.3.17.
+    #[test]
+    fn scenes_share_a_bounded_tag_budget() {
+        let f = scenes_file(1000, 8000, 200, 0);
+        let mut m = Model::default();
+        let t = std::time::Instant::now();
+        assert_eq!(add_scenes(&mut m, &f, DVec3::ZERO), 200);
+        assert!(t.elapsed().as_secs() < 5);
+        let held: usize = m.views.iter().filter_map(|v| v.tags.as_ref()).map(|t| t.keys().map(|k| k.len()).sum::<usize>()).sum();
+        assert!(held <= MAX_SCENE_TAG_BYTES, "{held}");
+        // a normal file keeps every scene's tags
+        let f = scenes_file(40, 12, 50, 3);
+        let mut m = Model::default();
+        add_scenes(&mut m, &f, DVec3::ZERO);
+        assert!(m.views.iter().all(|v| v.tags.as_ref().is_some_and(|t| t.len() == 40)));
+    }
+
+    /// Each scene looks its hidden ids up in a set: a long list of ids that match nothing is quick.
+    #[test]
+    fn long_hidden_lists_are_quick() {
+        let f = scenes_file(10_000, 8, 200, 400_000);
+        let mut m = Model::default();
+        let t = std::time::Instant::now();
+        add_scenes(&mut m, &f, DVec3::ZERO);
+        assert!(t.elapsed().as_secs() < 20, "{:?}", t.elapsed());
+    }
+
+    /// The command's own time limit is looked at while the scenes come in.
+    #[test]
+    fn scenes_stop_at_the_command_deadline() {
+        let f = scenes_file(10, 5, 20, 0);
+        let mut m = Model::default();
+        crate::deadline::adopt(Some(crate::clock::Instant::now()));
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| add_scenes(&mut m, &f, DVec3::ZERO)));
+        crate::deadline::adopt(None);
+        assert!(r.is_err(), "ran past the limit");
     }
 }

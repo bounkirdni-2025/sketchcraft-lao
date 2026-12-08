@@ -135,7 +135,7 @@ describe("live link menu", () => {
     expect(leaves(MENUS).some((i) => "id" in i && i.id === "file.livelink")).toBe(true);
     const calls: string[] = [];
     const mk = (desktop: boolean) =>
-      buildMenuActions({ selection: { total: 0, faces: 0, edges: 0, groups: 0, instances: 0 }, styles: {}, onPaper: false, desktop, leftTabs: [], file: new Proxy({}, { get: () => () => {} }), edit: new Proxy({}, { get: () => () => {} }), open: new Proxy({}, { get: (_t, k) => () => calls.push(String(k)) }) } as never);
+      buildMenuActions({ selection: { total: 0, faces: 0, edges: 0, groups: 0, instances: 0 }, styles: {}, onPaper: false, desktop, leftTabs: [], file: new Proxy({}, { get: () => () => {} }), edit: new Proxy({}, { get: () => () => {} }), open: new Proxy({}, { get: (_t, k) => () => calls.push(String(k)) }), anim: { available: false } } as never);
     const a = mk(true)["file.livelink"];
     a.run();
     expect(calls).toEqual(["liveLink"]);

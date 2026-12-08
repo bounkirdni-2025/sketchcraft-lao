@@ -170,6 +170,9 @@ const WRITES: &[(&str, &str, &[&str])] = &[
     ("photoreal", "out", &["png", "jpg", "jpeg"]),
     ("animate", "path", &["mp4", "mov", "gif"]),
     ("flipbook_export", "path", &["mp4", "gif"]),
+    ("anim_export", "path", &["mp4", "gif"]),
+    ("anim_render", "path", &["mp4"]),
+    ("render_blender", "video", &["mp4"]),
     ("export_sheets", "path", &["pdf", "svg", "dxf"]),
     ("sheet_render", "path", &["png"]),
     ("blueprint", "path", &["pdf"]),
@@ -182,7 +185,7 @@ const LIBRARY: [&str; 3] = ["library", "save_to_library", "library_add"];
 
 /// Commands that only change or inspect the model: safe for plugins.
 const MODEL: &[&str] = &[
-    "rect", "polygon", "polygons", "line", "circle", "arc", "spline", "bezier", "make_faces", "flatten", "offset", "follow_me", "loft", "pushpull", "push_pull", "move", "rotate", "scale", "duplicate", "array", "delete", "reverse", "paint", "texture", "vertex_paint", "vertex_paint_clear", "vertex_colors", "begin_group", "end_group", "group", "faces", "pick", "copy", "info", "parts", "parts_layout", "lay_out_parts", "cut_stock", "cut_plan", "dado", "rabbet", "tenon", "make_component", "place", "path_points", "component_cuts", "component_face_me", "edit", "close", "explode", "components", "hide", "unhide", "tag", "tag_visible", "tag_color", "tag_style", "edge_style", "hatch_pattern", "hatch_patterns", "rename_tag", "set_parent", "ungroup", "lock", "soften", "rename", "guide", "clear_guides", "units", "dimension", "dimension_edit", "text", "save_view", "show_view", "delete_view", "sheets", "sheet_add", "sheet_edit", "sheet_delete", "viewport_add", "viewport_edit", "sheet_item_delete", "sheet_dim", "sheet_reattach", "sheet_line", "sheet_text", "sheet_table", "sheet_table_paste", "sheet_trim", "sheet_extend", "sheet_offset", "sheets_info", "drafting_status", "sheet_ir", "sheet_duplicate", "sheet_order", "viewport_points", "dimension_auto", "layout_preset", "render", "door_swing", "levels", "solid", "intersect", "flip", "section", "terrain_from_contours", "terrain_grid", "smoove", "stamp", "drape", "flip_edge", "match_photo", "set_attrs", "cloud_data", "cloud", "connected", "same_as", "select_loop", "select_ring", "select_grow", "insert_loop", "inset", "extrude_faces", "thicken", "joint_pushpull", "merge_vertices", "merge_by_distance", "collapse_edge", "dissolve", "knife", "resize", "section_plane", "section_edit", "section_off", "set_axes", "align_axes", "finish", "options", "report", "classify", "bevel", "round_corner", "divide", "slice", "material", "subd", "cage_edit", "subdivide", "timeline", "timeline_frames", "weld", "explode_curve", "make_unique", "deform", "orient_faces", "fix_model", "decimate", "check_solid", "print_check", "text_3d", "text3d", "gif_frames", "opacity", "environment", "sun", "volume", "wall", "wall_pull", "wall_info", "part_info", "rebuild", "profile_sweep", "railing", "opening", "opening_info", "opening_edit", "room_rect", "room_preview", "rooms", "stairs", "roof", "column", "insert", "assets", "raise_walls", "project_photo", "photo_solve", "purge", "texture_project", "texture_uv", "texture_paint_new", "texture_paint_stroke", "texture_paint_status", "texture_pixels", "floorplan_build", "room_info", "check",
+    "rect", "polygon", "polygons", "line", "circle", "arc", "spline", "bezier", "make_faces", "flatten", "offset", "follow_me", "loft", "pushpull", "push_pull", "move", "rotate", "scale", "duplicate", "array", "delete", "reverse", "paint", "texture", "vertex_paint", "vertex_paint_clear", "vertex_colors", "begin_group", "end_group", "group", "faces", "pick", "copy", "info", "parts", "quantities", "plugin_data", "parts_layout", "lay_out_parts", "cut_stock", "cut_plan", "dado", "rabbet", "tenon", "make_component", "place", "place_many", "path_points", "component_cuts", "component_face_me", "edit", "close", "explode", "components", "hide", "unhide", "tag", "tag_visible", "tag_color", "tag_style", "edge_style", "hatch_pattern", "hatch_patterns", "rename_tag", "set_parent", "ungroup", "lock", "soften", "rename", "guide", "clear_guides", "units", "dimension", "dimension_edit", "text", "save_view", "show_view", "delete_view", "sheets", "sheet_add", "sheet_edit", "sheet_delete", "viewport_add", "viewport_edit", "sheet_item_delete", "sheet_dim", "sheet_reattach", "sheet_line", "sheet_text", "sheet_table", "sheet_table_paste", "sheet_trim", "sheet_extend", "sheet_offset", "sheets_info", "drafting_status", "sheet_ir", "sheet_duplicate", "sheet_order", "viewport_points", "dimension_auto", "layout_preset", "render", "door_swing", "levels", "solid", "intersect", "flip", "section", "terrain_from_contours", "terrain_grid", "smoove", "stamp", "drape", "flip_edge", "match_photo", "set_attrs", "cloud_data", "cloud", "connected", "same_as", "entities", "select_loop", "select_ring", "select_grow", "insert_loop", "inset", "extrude_faces", "thicken", "joint_pushpull", "merge_vertices", "merge_by_distance", "collapse_edge", "dissolve", "knife", "resize", "section_plane", "section_edit", "section_off", "set_axes", "align_axes", "finish", "options", "report", "classify", "bevel", "round_corner", "divide", "slice", "material", "subd", "cage_edit", "subdivide", "timeline", "timeline_frames", "anim_key", "anim_clear", "anim_show", "anim_curve", "anim_range", "anim_info", "anim_eval", "weld", "explode_curve", "make_unique", "deform", "orient_faces", "fix_model", "decimate", "check_solid", "print_check", "text_3d", "text3d", "gif_frames", "trace_plan", "opacity", "environment", "sun", "volume", "wall", "wall_pull", "wall_info", "part_info", "rebuild", "profile_sweep", "railing", "opening", "opening_info", "opening_edit", "room_rect", "room_preview", "rooms", "stairs", "roof", "column", "insert", "assets", "raise_walls", "project_photo", "photo_solve", "purge", "texture_project", "texture_uv", "texture_paint_new", "texture_paint_stroke", "texture_paint_status", "texture_pixels", "floorplan_build", "room_info", "check",
     "texture_position", "texture_frame", "uv_seam", "uv_unwrap", "uv_pack", "uv_lightmap", "uv_set", "uv_transform", "uv_info",
 ];
 
@@ -670,7 +673,7 @@ mod tests {
         for ok in ["rect", "pushpull", "move", "info", "render"] {
             assert!(permits(&c, ok), "{ok}");
         }
-        for no in ["undo", "redo", "save_text", "install_plugin", "plugin_enable", "remove_plugin", "reveal", "skins", "save_skin", "add_location", "photoreal", "video_finish", "save", "open", "import_obj", "import_sketchcraft", "export_obj", "new", "animate", "flipbook_export", "plugins", "made_up"] {
+        for no in ["undo", "redo", "save_text", "install_plugin", "plugin_enable", "remove_plugin", "reveal", "skins", "save_skin", "add_location", "photoreal", "video_finish", "save", "open", "import_obj", "import_sketchcraft", "export_obj", "new", "animate", "flipbook_export", "anim_export", "anim_render", "anim_render_status", "anim_render_stop", "anim_render_frames", "plugins", "made_up"] {
             assert!(!permits(&c, no), "{no}");
         }
         assert!(vet(&c, &mut json!({"cmd": "render", "out": "/tmp/x.png"})).is_err());
@@ -769,7 +772,7 @@ mod tests {
         assert!(vet(&plugin, &mut json!({"cmd": "line", "path": [[0, 0, 0], [1, 0, 0]]})).is_err());
         assert!(vet(&plugin, &mut json!({"cmd": "railing", "path": [[0, 0, 0], [3, 0, 0]], "out": "x"})).is_err());
         assert!(vet(&plugin, &mut json!({"cmd": "railing", "path": [[0, 0, 0], [3, 0, 0]], "paths": ["x"]})).is_err());
-        for cmd in ["save", "export_obj", "export_glb", "export_stl", "flipbook_export", "animate", "save_image", "export_pdf", "report", "blueprint"] {
+        for cmd in ["save", "export_obj", "export_glb", "export_stl", "flipbook_export", "anim_export", "animate", "save_image", "export_pdf", "report", "blueprint"] {
             assert!(vet(&plugin, &mut json!({"cmd": cmd, "path": "out.bin"})).is_err(), "{cmd} (string)");
             assert!(vet(&plugin, &mut json!({"cmd": cmd, "path": [[0, 0, 0]]})).is_err(), "{cmd} (list)");
         }
@@ -783,19 +786,19 @@ mod tests {
         for c in MODEL {
             assert!(seen.insert(*c), "{c} is in MODEL twice");
         }
-        let expected = "align_axes arc array assets begin_group bevel bezier cage_edit check check_solid circle classify clear_guides close cloud cloud_data column component_cuts \
+        let expected = "align_axes anim_clear anim_curve anim_show anim_eval anim_info anim_key anim_range arc array assets begin_group bevel bezier cage_edit check check_solid circle classify clear_guides close cloud cloud_data column component_cuts \
             component_face_me components connected copy cut_plan cut_stock dado decimate delete delete_view dimension deform dimension_auto dimension_edit divide door_swing drafting_status drape \
-            duplicate edge_style edit end_group environment explode explode_curve faces finish fix_model flatten flip flip_edge floorplan_build follow_me gif_frames group guide \
+            duplicate edge_style edit end_group entities environment explode explode_curve faces finish fix_model flatten flip flip_edge floorplan_build follow_me gif_frames group guide \
             hatch_pattern hatch_patterns hide info insert intersect layout_preset levels line lock loft make_component make_unique match_photo \
-            material lay_out_parts make_faces move offset opacity options orient_faces paint part_info parts parts_layout photo_solve pick place polygon polygons print_check path_points profile_sweep project_photo purge \
-            push_pull rabbet railing rebuild tenon opening opening_info opening_edit \
+            material lay_out_parts make_faces move offset opacity options orient_faces paint part_info parts parts_layout photo_solve pick place place_many polygon polygons plugin_data print_check path_points profile_sweep project_photo purge \
+            push_pull quantities rabbet railing rebuild tenon opening opening_info opening_edit \
             pushpull raise_walls rect rename rename_tag render report resize reverse roof round_corner room_preview room_rect rooms rotate same_as room_info select_loop select_ring select_grow insert_loop inset extrude_faces thicken joint_pushpull merge_vertices merge_by_distance collapse_edge dissolve knife \
             save_view scale section section_edit section_off section_plane set_attrs set_axes set_parent sheet_add sheet_delete sheet_dim \
             sheet_duplicate sheet_edit sheet_extend sheet_ir sheet_item_delete sheet_line sheet_offset sheet_order sheet_reattach \
             sheet_table sheet_table_paste sheet_text sheet_trim sheets sheets_info show_view slice smoove soften solid spline stairs stamp subd \
             subdivide sun tag tag_color tag_style tag_visible terrain_from_contours terrain_grid text text3d text_3d texture texture_frame \
             texture_paint_new texture_paint_status texture_paint_stroke texture_pixels texture_position texture_project texture_uv \
-            timeline timeline_frames ungroup unhide units uv_info uv_lightmap uv_pack uv_seam uv_set uv_transform uv_unwrap vertex_colors \
+            timeline timeline_frames trace_plan ungroup unhide units uv_info uv_lightmap uv_pack uv_seam uv_set uv_transform uv_unwrap vertex_colors \
             vertex_paint vertex_paint_clear viewport_add viewport_edit viewport_points volume wall wall_info wall_pull weld";
         let expected: std::collections::BTreeSet<&str> = expected.split_whitespace().collect();
         assert_eq!(seen, expected);

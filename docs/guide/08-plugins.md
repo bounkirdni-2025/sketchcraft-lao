@@ -9,7 +9,7 @@ Two plugins come with the app (Cut list and Map region). The rest are free
 downloads: **File › Plugins ▸ Get more plugins…** opens
 [trysketchcraft.com/plugins](https://trysketchcraft.com/plugins/) in your browser;
 download one, then **Manage plugins… › Install from file…**. Trace a GIF, Shelf unit,
-Stud wall and Copy along a path are downloads, described below. A downloaded plugin may come with a
+Stud wall, Copy along a path, Scatter, Cabinets, Quantities, Blueprint trace, Edges to tubes, Unfold to flat and Selection filters are downloads, described below. A downloaded plugin may come with a
 sample file of its own (Trace a GIF has a dancing bird).
 
 ## The plugins
@@ -35,6 +35,68 @@ sample file of its own (Trace a GIF has a dancing bird).
   instances of the same component, grouped together, in one Undo. A group you pick is made into a
   component first, and **Remove the original** takes the one you picked away. **Copy along a path:
   sample fence** draws a post and a curve to try it on.
+- **Scatter** (a download): click a component (a tree, a rock, a tuft of grass; Shift-click more to mix them) and then the
+  faces or terrain group to scatter them over, and choose **File › Plugins › Scatter…**. Place **a number** or **a number
+  per square metre**, with a **seed** (the same seed gives the same layout), a **minimum spacing**, a size range, random
+  turning, and **Lean to follow the surface** for slopes. **Keep out** a material or a tag (a path, the house footprint),
+  and skip walls and undersides with **Only faces that look up**. A second form tells you how many will be placed (and how
+  many didn't fit the spacing) before anything is built; there is a cap of 5000 in one go. They come out as instances of
+  your components, in one group, and one Undo takes them all away. It works on flat faces and on terrain made from
+  contours. **Scatter: sample hill** draws a hill, a tree and a painted path to try it on.
+- **Cabinets** (a download): **File › Plugins › Cabinet builder: new run…** builds kitchen and casework cabinets from a few
+  numbers. Pick an edge along a wall first (the backs of the cabinets sit against it) or give a length, choose **Base**,
+  **Wall** or **Tall**, and either a widest box (the run is cut evenly) or each box's width (`600, 900, 450`). Each box gets
+  doors (one or two by width), a drawer stack, open shelves, a sink base or a filler, all at once or box by box. A second form
+  sets the height, depth, toe kick, carcass and back thickness, face frame or frameless, the reveal between fronts, a front
+  colour, shelves and drawer heights, and, on base runs, a countertop with an overhang and end panels where the run stops.
+  A run is at most 24 boxes, and one Undo takes a build away. Every board is its own named solid group (Side, Bottom, Back,
+  Door, Drawer front, Shelf, Toe kick, Countertop…) inside a group for the cabinet, so **Cut list** reads them at once. A cabinet remembers its
+  numbers: pick the whole cabinet and **Cabinet builder: edit cabinet…** asks for new ones and rebuilds it where it
+  stood (its neighbours and the countertop stay as they are). **Cabinet builder: sample kitchen** builds a 3 m run with a
+  sink base, a drawer stack, a countertop and wall cabinets above it.
+- **Quantities** (a download): **File › Plugins › Quantities: report…** counts and measures what is in the model and lists it
+  as a table. Choose what to measure (the selection, or the whole model) and how to group it: by **Tag**, **Material**,
+  **Component** or **Top-level group**. Each row has a count (instances for components, objects otherwise), the face area, the
+  volume of its solids, the total length of its edges, and a cost from a unit price you type for the row: per area, per volume,
+  per length or each, picked row by row (the form lists the 24 biggest rows). Sizes are in m², m³ and m, or ft², ft³ and ft when the model's units are feet
+  or inches. A volume is only given for a closed solid; an open surface or a lone face shows **—** and "not solid" rather
+  than a wrong number. Area is every face of an object (a slab's top, bottom and edges count), so to get one surface, such as
+  the floor to tile, paint just that face and group by material. **Copy table** puts the table on the clipboard and **Save
+  CSV…** writes a file with a header row (units in it), quoted cells and a byte order mark so Excel reads it right. The grouping and prices are kept in the
+  model, so **Quantities: report again** shows the same table in one click. **Quantities: sample room** builds a 4 × 5 m room
+  (a slab, four walls, three windows, a rug) to try it on. Hidden things are left out.
+- **Edges to tubes** (a download): select edges, an arc or a curve (a stair rail path will do) and choose **File › Plugins ›
+  Edges to tubes…** to get a solid tube along each run. Pick **Round** (a diameter, and how many sides around) or **Square**
+  (a width and a height; the width lies level where the run is level). **Mitred (joined)** corners carry one tube through the
+  bends; **Separate pieces** makes a tube for every edge. The ends can be **Capped**, **Open** (a hollow shell, not a solid) or
+  **Rounded** (round tubes). **Each run in its own group** keeps the runs apart; **All in one group** puts them in a group
+  called Tubes. **Remove the original edges** takes the lines away. A bend sharper than 135 degrees ends the tube there and
+  starts another. There is a cap of 500 edges in a run and 1500 in one go. One Undo takes it all away. **Edges to tubes:
+  sample rail** draws a bent run, an arc and a stair rail path to try it on.
+- **Unfold to flat** (a download): click a group, or pick faces, and choose **File › Plugins › Unfold to flat…** to lay
+  them flat on the ground beside the model as a net: a cutting pattern, a cardboard model, a papercraft kit, sheet metal. The
+  faces unfold along the edges they share. Where a net would run over itself (a ball, say) it is cut there and carried on as
+  another piece; each piece is a group, laid out apart from the others. **Dash the fold lines** marks the folds, **Glue tabs
+  on cut edges** adds a tab of the size you give to one side of each edge that is glued, and **Sheet thickness** makes each
+  piece a solid sheet (for the Cut list). A table lists the pieces and their areas, which add up to the area of the faces.
+  The model is not changed, and one Undo removes the net. **Unfold to flat: sample** draws a hip roof to try it on.
+- **Selection filters** (a download): narrow what is selected, from **File › Plugins**. **Keep only edges / faces / groups /
+  components** drops the other kinds from the selection (or selects every one of that kind when nothing is selected);
+  **Keep only a tag…** and **Keep only a material…** ask which; **Select all of the same component** and **Select all faces
+  with this material** start from one selected thing; **Invert the selection** flips what is selected (in the open group);
+  **Select connected** adds everything joined to the selection; **Select by size…** finds faces under or over an area, or edges
+  shorter or longer than a length. Filters only highlight: they don't change the model and aren't undo steps.
+- **Blueprint trace** (a download): turn a floor-plan picture into a model. Choose **File › Plugins › Blueprint trace…**,
+  pick a PNG or JPEG (a clean export or a scan; **Use the sample** is a small house with its top dimension, 9.76 m, to
+  try it on), and the plan is laid flat on the ground. Click the two ends of a length you know (a dimension string, a
+  door, a wall) and type how long it is: that is the scale. The engine traces the picture (walls, door and window
+  openings, stairs) and a form says how many of each it found and how many rooms they close in, with the findings drawn
+  over the picture, before anything is built. **Build** makes the rooms, walls, doors and windows (set the wall height and
+  thickness first; stairs are optional) and runs the model check, which tells you if a room isn't closed in or has no
+  door to it. One Undo takes the build back. It is plain image analysis, not a person's eye: one floor, straight walls,
+  and it reads walls best. Doors and windows are right most of the time on clean plans, less so on blurry scans, and
+  stairs are the weakest: look at the preview, then at the result.
+
 - **Map region:** a real place from OpenStreetMap. Drag the map so the square
   sits over the place you want (or paste a latitude and longitude from any map
   app), size the square (50 m to 1 km) and pick what to bring in: buildings pushed up to their height

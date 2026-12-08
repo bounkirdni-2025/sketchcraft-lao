@@ -826,6 +826,7 @@ fn rest_of_scene(root: &Model, ctx: Option<u32>, m: &Model, t: glam::DMat4, text
             .collect::<Vec<_>>(),
         "views": root.views,
         "timeline": root.timeline,
+        "anim": (!root.anim.is_empty()).then_some(&root.anim),
         "classes": root.classes,
         "location": root.location,
         "environment": root.environment,
@@ -883,6 +884,17 @@ fn axes_shown(root: &Model, ctx: Option<u32>) -> Option<[[f64; 3]; 3]> {
     let t = root.instances.values().find(|i| i.def == d).map(|i| i.transform).unwrap_or_default();
     let local = def.model.axes_here().unwrap_or([[0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]);
     crate::model::axes_through(t, local).or(root.axes)
+}
+
+/// What a scene says about where the person is working, and nothing of the drawing (see `Live::scene_binary_since`): the
+/// open group, the drawing axes. The page takes these onto the scene it holds.
+pub fn context_head(root: &Model) -> Value {
+    json!({
+        "activeGroup": root.active_group,
+        "editing": Value::Null,
+        "editTransform": glam::DMat4::IDENTITY.to_cols_array(),
+        "axes": axes_shown(root, None),
+    })
 }
 
 // ---- incremental scenes (#34) ----------------------------------------------------------------------------------

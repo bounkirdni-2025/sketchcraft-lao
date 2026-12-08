@@ -279,7 +279,15 @@ pub fn write_glb_only(m: &Model, path: &str, only: &[crate::model::Id]) -> Resul
     // The faces are turned into vertex arrays in chunks on every core (each chunk keeps its own primitives), and the
     // chunks are joined in order: a primitive's arrays come out in the order the faces are in, as one thread would write them (#31).
     let faces: Vec<crate::components::WFace> = m.world_faces().into_iter().filter(|f| keep.has(f)).collect();
-    let chunks = crate::par::map_chunks(&faces, 256, |_, fs| {
+    let mut bin: Vec<u8> = Vec::new();
+    let (mut views, mut accessors, mut mats) = (vec![], vec![], vec![]);
+    let (mut images, mut textures) = (vec![], vec![]);
+    let mut used: std::collections::BTreeSet<&str> = Default::default();
+    let mut tris = 0usize;
+    // The geometry of one part of the model as glTF primitives, made around `shift` (the origin, or an animated object's
+    // centre, so that it turns and scales about itself); what it writes goes into the one shared buffer.
+    let mut add_mesh = |faces: &[crate::components::WFace], shift: glam::DVec3| -> Vec<serde_json::Value> {
+    let chunks = crate::par::map_chunks(faces, 256, |_, fs| {
         let mut by_key: std::collections::BTreeMap<String, Prim> = Default::default();
         let mut tris = 0usize;
         for f in fs {
@@ -306,7 +314,8 @@ pub fn write_glb_only(m: &Model, path: &str, only: &[crate::model::Id]) -> Resul
                     // glTF images start at the top
                     let [lu, lv] = lm.at(p);
                     e.uv2.push([lu, 1.0 - lv]);
-                    e.pos.push([p.x as f32, p.z as f32, -p.y as f32]);
+                    let q = p - shift;
+                    e.pos.push([q.x as f32, q.z as f32, -q.y as f32]);
                     e.nor.push(ny);
                     e.vcol.push(vc.at(p));
                     if let Some(mp) = &map {
@@ -321,9 +330,9 @@ pub fn write_glb_only(m: &Model, path: &str, only: &[crate::model::Id]) -> Resul
         (by_key, tris)
     });
     let mut by_key: std::collections::BTreeMap<String, Prim> = Default::default();
-    let mut tris = 0;
+    let mut part_tris = 0;
     for (chunk, n) in chunks {
-        tris += n;
+        part_tris += n;
         for (key, mut p) in chunk {
             match by_key.entry(key) {
                 std::collections::btree_map::Entry::Vacant(v) => {
@@ -342,11 +351,8 @@ pub fn write_glb_only(m: &Model, path: &str, only: &[crate::model::Id]) -> Resul
             }
         }
     }
-    let mut bin: Vec<u8> = Vec::new();
-    let (mut views, mut accessors, mut prims, mut mats) = (vec![], vec![], vec![], vec![]);
-    let (mut images, mut textures) = (vec![], vec![]);
-    let mut used: std::collections::BTreeSet<&str> = Default::default();
-    for (i, (_, pr)) in by_key.iter().enumerate() {
+    let mut prims = vec![];
+    for (_, pr) in by_key.iter() {
         let (c, pos, nor) = (&pr.color, &pr.pos, &pr.nor);
         let mut lo = [f32::MAX; 3];
         let mut hi = [f32::MIN; 3];
@@ -438,23 +444,127 @@ pub fn write_glb_only(m: &Model, path: &str, only: &[crate::model::Id]) -> Resul
             }
         }
         mats.push(mat);
-        prims.push(json!({"attributes": attrs, "material": i}));
+        prims.push(json!({"attributes": attrs, "material": mats.len() - 1}));
         while bin.len() % 4 != 0 {
             bin.push(0);
         }
     }
+    tris += part_tris;
+    prims
+    };
+    // no animation: the whole model is one mesh on one node, as it always was
+    let plan = crate::anim::glb_plan(m).filter(|_| !m.anim.tracks.is_empty());
+    let mut nodes_json: Vec<serde_json::Value> = vec![];
+    let mut meshes_json: Vec<serde_json::Value> = vec![];
+    let mut scene_nodes: Vec<usize> = vec![];
+    let mut animations_json: Vec<serde_json::Value> = vec![];
+    let mut node_index: std::collections::BTreeMap<crate::model::Id, usize> = Default::default();
+    match &plan {
+        None => {
+            let prims = add_mesh(&faces, glam::DVec3::ZERO);
+            nodes_json.push(json!({"mesh": 0, "name": "SketchCraft model"}));
+            meshes_json.push(json!({"primitives": prims}));
+            scene_nodes.push(0);
+        }
+        Some(plan) => {
+            let animated: std::collections::BTreeSet<crate::model::Id> = plan.nodes.iter().map(|n| n.id).collect();
+            // the faces of each animated object, less what is inside the animated objects within it; the rest stay put
+            let mut mine: std::collections::BTreeMap<Option<crate::model::Id>, Vec<crate::components::WFace>> = Default::default();
+            for f in faces {
+                let owner = if f.face.is_none() { Some(f.owner) } else { f.group };
+                let mut at = owner;
+                let mut found = None;
+                for _ in 0..64 {
+                    let Some(x) = at else { break };
+                    if animated.contains(&x) {
+                        found = Some(x);
+                        break;
+                    }
+                    at = if m.groups.contains_key(&x) { m.groups[&x].parent } else { m.instances.get(&x).and_then(|i| i.parent) };
+                }
+                mine.entry(found).or_default().push(f);
+            }
+            // the still part: node 0, as before
+            let still = mine.remove(&None).unwrap_or_default();
+            if !still.is_empty() {
+                let prims = add_mesh(&still, glam::DVec3::ZERO);
+                meshes_json.push(json!({"primitives": prims}));
+                nodes_json.push(json!({"mesh": meshes_json.len() - 1, "name": "SketchCraft model"}));
+                scene_nodes.push(nodes_json.len() - 1);
+            }
+            for n in &plan.nodes {
+                let part = mine.remove(&Some(n.id)).unwrap_or_default();
+                let mut node = json!({"name": if n.name.is_empty() { format!("Animated {}", n.id) } else { n.name.clone() }, "translation": n.rest});
+                if !part.is_empty() {
+                    let prims = add_mesh(&part, n.pivot);
+                    meshes_json.push(json!({"primitives": prims}));
+                    node["mesh"] = json!(meshes_json.len() - 1);
+                }
+                nodes_json.push(node);
+                let at = nodes_json.len() - 1;
+                node_index.insert(n.id, at);
+                match n.parent.and_then(|p| node_index.get(&p)) {
+                    Some(&pi) => {
+                        let list = nodes_json[pi].as_object_mut().unwrap().entry("children").or_insert_with(|| json!([]));
+                        list.as_array_mut().unwrap().push(json!(at));
+                    }
+                    None => scene_nodes.push(at),
+                }
+            }
+            // the animation is written once the mesh data is (below), after the last of it has gone into the buffer
+        }
+    }
+    if let Some(plan) = &plan {
+        // one clip: a time accessor shared by every sampler, then translation, rotation and scale per node (linear, a sample
+        // per frame, so stepped keys change within a frame and hidden is a scale of zero)
+        let f32s = |bin: &mut Vec<u8>, views: &mut Vec<serde_json::Value>, accessors: &mut Vec<serde_json::Value>, data: &[f32], kind: &str, width: usize, bounds: Option<(Vec<f32>, Vec<f32>)>| -> usize {
+            while bin.len() % 4 != 0 {
+                bin.push(0);
+            }
+            let off = bin.len();
+            for x in data {
+                bin.extend_from_slice(&x.to_le_bytes());
+            }
+            views.push(json!({"buffer": 0, "byteOffset": off, "byteLength": data.len() * 4}));
+            let mut acc = json!({"bufferView": views.len() - 1, "componentType": 5126, "count": data.len() / width, "type": kind});
+            if let Some((lo, hi)) = bounds {
+                acc["min"] = json!(lo);
+                acc["max"] = json!(hi);
+            }
+            accessors.push(acc);
+            accessors.len() - 1
+        };
+        let last = *plan.times.last().unwrap_or(&0.0);
+        let input = f32s(&mut bin, &mut views, &mut accessors, &plan.times, "SCALAR", 1, Some((vec![0.0], vec![last])));
+        let (mut samplers, mut channels) = (vec![], vec![]);
+        for n in &plan.nodes {
+            let target = node_index[&n.id];
+            let t: Vec<f32> = n.samples.iter().flat_map(|s| s.0).collect();
+            let r: Vec<f32> = n.samples.iter().flat_map(|s| s.1).collect();
+            let sc: Vec<f32> = n.samples.iter().flat_map(|s| s.2).collect();
+            for (path, data, kind, width) in [("translation", t, "VEC3", 3), ("rotation", r, "VEC4", 4), ("scale", sc, "VEC3", 3)] {
+                let out = f32s(&mut bin, &mut views, &mut accessors, &data, kind, width, None);
+                samplers.push(json!({"input": input, "output": out, "interpolation": "LINEAR"}));
+                channels.push(json!({"sampler": samplers.len() - 1, "target": {"node": target, "path": path}}));
+            }
+        }
+        animations_json.push(json!({"name": "SketchCraft animation", "samplers": samplers, "channels": channels}));
+    }
     let doc = json!({
         "asset": {"version": "2.0", "generator": "SketchCraft"},
         "scene": 0,
-        "scenes": [{"nodes": [0]}],
-        "nodes": [{"mesh": 0, "name": "SketchCraft model"}],
-        "meshes": [{"primitives": prims}],
+        "scenes": [{"nodes": scene_nodes}],
+        "nodes": nodes_json,
+        "meshes": meshes_json,
         "materials": mats,
         "accessors": accessors,
         "bufferViews": views,
         "buffers": [{"byteLength": bin.len()}],
     });
     let mut doc = doc;
+    if !animations_json.is_empty() {
+        doc["animations"] = json!(animations_json);
+    }
     if !used.is_empty() {
         doc["extensionsUsed"] = json!(used);
     }

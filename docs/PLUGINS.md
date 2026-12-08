@@ -20,7 +20,7 @@ the next time you open the Plugins menu, and in Shift+S.
 Only two plugins ship inside the app: **Cut list** and **Map region**. Every other plugin is a
 download: **File › Plugins ▸ Get more plugins…** (also in Manage plugins… and Shift+S) opens the
 library at <https://trysketchcraft.com/plugins/>, and **Manage plugins… › Install from file…** installs
-the `.zip` you downloaded. Trace a GIF, Shelf unit, Stud wall and Copy along a path are downloads; their source stays in
+the `.zip` you downloaded. Trace a GIF, Shelf unit, Stud wall, Copy along a path, Animation timeline, Scatter, Cabinets, Quantities, Play mode, Blueprint trace, Edges to tubes, Unfold to flat and Selection filters are downloads; their source stays in
 `core/plugins/`, and the website zips it from there (everything in the folder at the top of the zip).
 
 ```json
@@ -89,6 +89,7 @@ and can be `async`. `ctx` has:
 | `ctx.show({ title, text, table })` | show a result; `table` is `{ columns: [...], rows: [[...], ...] }`, which people can copy or save as CSV |
 | `ctx.ask(form)` | shows a form and returns the answers, or `null` if cancelled (below) |
 | `ctx.toast(text)` | a short message at the top of the model |
+| `ctx.select({ faces, edges, groups, instances })` | select these things (lists of ids; a kind left out is empty). Only the highlight changes: the model and the undo history are untouched. At most 200 times a run. Read what is in the open group with the `entities` command |
 | `ctx.pickFile({ accept, title, text })` | the person picks a file; `{ name, bytes }` or `null` (below) |
 | `ctx.fetch(url)` | download from a host your plugin.json lists (below) |
 | `ctx.progress(text, fraction)` | say how far a long run has got (`fraction` 0–1 is optional) |
@@ -199,6 +200,15 @@ gave you, as base64) into `{ width, height, frames: [{ data: <PNG data: URL>, de
 at most 120 frames, a 4096 × 4096 canvas and 160 million pixels in all, pictures scaled to
 800 px. The [Trace a GIF](../core/plugins/giftracer/main.js) plugin uses it.
 
+`ctx.run({ cmd: "trace_plan", data: <base64> })` does the same for a floor-plan picture (a PNG or JPEG, base64, at
+most 36 million pixels): it decodes it, shrinks it to 2400 px on its longer side if it is bigger, straightens a tilted
+scan and answers `{ width, height, deskew_deg, image: <PNG data: URL> }`, the picture every later answer is measured in.
+Send that `image` back with `scale` (pixels per metre of it, 4 to 2000; the person's two clicks and a typed length give
+it) and `deskew: false` to trace it: `{ walls: [{ x0, y0, x1, y1, thickness }], doors, passages, windows: [{ x, y, width,
+horizontal, swing }], stairs: [{ x, y, width, depth, direction, treads }], hollow, thickness }`, in pixels, y down. It is
+plain image analysis, no machine learning: straight (horizontal and vertical) walls on one floor. The
+[Blueprint trace](../core/plugins/blueprint-trace/main.js) plugin builds rooms from it with `floorplan_build`.
+
 ## Tools: `sketchcraft.tool`
 
 A command with `"tool": true` in plugin.json starts an interactive tool instead
@@ -238,8 +248,8 @@ still busy are skipped, so keep `move` quick. The
 
 `ctx.run` takes the same commands as the CLI and the MCP server: draw, push/pull,
 move, paint, group, place components and more (see the README's command
-reference). Changes a plugin makes can be undone like any other. Three read-only
-commands are handy for plugins:
+reference). Changes a plugin makes can be undone like any other. Four read-only
+commands (and a notebook, `plugin_data`) are handy for plugins:
 
 - `{"cmd": "parts", "ids": [...]}`: each group's or component's name, material
   and `size` as `[length, width, thickness]` in meters, measured along its own
@@ -248,6 +258,14 @@ commands are handy for plugins:
   which way it lies: `origin` (a corner of its box), `axes` (`u` along its
   length, `w` its width, `n` its thickness, in model space) and `extent` (how
   far it reaches along each). The part fills `origin + a·u + b·w + c·n`.
+- `{"cmd": "quantities", "ids": [...]}`: what the model holds, object by object (every group, component placement and
+  the loose geometry; hidden things left out; `ids` limits it to groups, which take what is inside them, and
+  placements). Each object has `area` (m², all its faces), `materials` (that area by material name, `""` for none),
+  `edge_length` (m), `tag`, `component`, `top` (the top-level group it sits in), `solid` and `volume` (m³, only for a
+  closed solid: otherwise `null`). The [Quantities](../core/plugins/quantities/main.js) plugin groups and prices them.
+- `{"cmd": "plugin_data", "plugin": "my-plugin", "value": "..."}`: a small text (at most 64 KB) the model keeps for
+  your plugin, saved with the file and undone with it; no `value` reads it, an empty one clears it. Use it for settings
+  that should travel with the model.
 - `{"cmd": "parts_layout", "ids": [...], "gap": 0.05}`: where each part would
   lie if the model were taken apart and laid flat on the ground: on its biggest
   face, length along red, longest first, parts of the same size and material
@@ -256,6 +274,26 @@ commands are handy for plugins:
   lies) and the `min` and `max` corners of its box there. Nothing in the model
   moves. `gap` is optional (4% of the longest part, 5 to 100 mm).
 - `{"cmd": "info"}`: counts, groups and materials.
+
+## Panels a plugin turns on: the flipbook bar and the dope sheet
+
+A plugin can't add a panel of its own that stays on screen, but the app can have one that is there for what a plugin
+makes. The **flipbook bar** shows when a model has flipbook frames (Trace a GIF makes them). The **dope sheet** inside
+the Previz timeline (File > Timeline…) shows when the *Animation timeline* plugin is installed and on, or when the model
+already holds object keyframes, so a model somebody sends you still plays without the plugin. The keys live in the model
+(`anim`), set with `anim_key` / `anim_clear` / `anim_range` and read with `anim_info` / `anim_eval`; `anim_show` makes
+the view (and pictures) show the model posed at a time without changing it; `anim_curve` reads a channel's values over
+time. All seven are allowed for plugins. `anim_export` (the animation as a GIF or MP4) is not: it writes a file, so it
+is the person's alone, like `animate`.
+
+## A mode a plugin turns on: Play
+
+**Play** (the *Play mode* plugin) walks the model in first person. A plugin can't take over the view, so the walking is
+app code (`app/src/play/`); the plugin's `play` command is what the app answers by starting it (and it is offered only
+when the plugin is installed and on, like the dope sheet). The plugin's other commands make the game pieces with
+ordinary groups, found by name, so they save with the model: **Spawn point** (`Spawn point 90`: the way it faces, in
+degrees from red toward green) and **Trigger: a message**. Both are left out of the picture and are not solid while
+Play runs. Playing never edits the model: the model's animation is shown with `anim_show`, as in the dope sheet.
 
 ## What plugins can't do
 

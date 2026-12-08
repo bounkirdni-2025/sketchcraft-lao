@@ -40,17 +40,18 @@ import { guide, type Guide } from "./guide";
 import { Icons } from "./icons";
 import { snapLabel } from "./snaplabel";
 import { pickDimension, pickedDimension, subscribeDimension } from "./dimsel";
-import { AXES, AXIS_COLORS, closestOnLine, infer, rayFrom, setDrawingAxes, V, type Axis, type InferEnv, type Pick, type Snap } from "./inference";
+import { AXES, AXIS_COLORS, closestOnLine, infer, pruneRecent, rayFrom, setDrawingAxes, V, type Axis, type InferEnv, type Pick, type Snap } from "./inference";
 import { combine, EMPTY, selIds, selMode, toggle, type Sel } from "./selection";
 import { formatLength, parseLengths } from "./units";
 import { autoTagColor, ACCENT, BACKGROUNDS, hasSky, skyDome, tintSky } from "./viewport/colors";
+import { hexNumber, loadSelectionStyle, onSelectionStyle } from "./selectionstyle";
 import { FrameWatch } from "./viewport/framewatch";
 import { FrameGovernor, LIVE_BASE_EXPOSURE, LIVE_PRESETS, effectiveQuality, exposureOf, liveFill, liveStyles, qualityOf, type LiveStats } from "./viewport/live";
 import { LiveRig, LiveSky } from "./viewport/liverig";
 import { PANES, PANE_DIRS, isFlatView, paneAt, paneBox, paneLabel, type PaneName } from "./viewport/quad";
 import { FACE_OFFSET, FACE_OFFSET_UNDER_PICTURES, PICTURE_OFFSET } from "./viewport/depth";
-import { FIT_RADIUS_FLOOR,MAX_PERSPECTIVE_NEAR, fitDistance, fitRadius, perspectiveNear } from "./viewport/fit";
-import { styledEdges, averagedNormals, smoothNormals } from "./viewport/edges";
+import { FIT_RADIUS_FLOOR, MAX_PERSPECTIVE_NEAR, MIN_ZOOM_DISTANCE, fitDistance, fitRadius, perspectiveNear } from "./viewport/fit";
+import { styledEdges, averagedNormals, smoothNormals, cornerColors } from "./viewport/edges";
 import { adoptPainted, checkerTexture, forgetPainted, profileMaterial, setGpuMaxTexture, textureFor, beginTextures, trimTextures } from "./viewport/materials";
 import { DEFAULT_TPAINT, decodePixels, Painter, sampleRgba, stroke3DCommand, trisOf, uvAt } from "./texturepaint";
 import { UP, r4, r6, MIN_LEN, arr, circleThrough, bulgeThrough, basis, arcPoints, offsetOutline } from "./viewport/geometry";
@@ -108,6 +109,9 @@ interface MoveArgs<K extends Op["t"]> {
   lock: Axis | null;
 }
 
+/** Parallel to Edge and Edge Extension (#520): magenta, as in SketchUp */
+const PARALLEL_COLOR = 0xd23fd2;
+
 export default function Viewport(props: Props) {
   const { language } = useLocale();
   const localeRef = useRef(language);
@@ -119,6 +123,15 @@ export default function Viewport(props: Props) {
   const styles = liveStyles(props.styles);
   const host = useRef<HTMLDivElement>(null);
   const labelLayer = useRef<HTMLDivElement>(null);
+  /** how a selection looks, the person's choice (#513); a change redraws the overlay */
+  const selLook = useRef(loadSelectionStyle());
+  useEffect(() => {
+    const off = onSelectionStyle((v) => {
+      selLook.current = v;
+      drawOverlay();
+    });
+    return off;
+  }, []);
   const [hint, setHint] = useState<{ x: number; y: number; label: string; kind: string } | null>(null);
   const [box, setBox] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
 
@@ -212,10 +225,14 @@ export default function Viewport(props: Props) {
     shiftLock: boolean;
     /** Zoom tool drag */
     zoomY: number | null;
+    /** where the Zoom tool's drag began: the point it zooms toward */
+    zoomAt: { clientX: number; clientY: number } | null;
     space: boolean;
     spaceUsed: boolean;
     /** the meshes of the last plain build, which a delta can change in place (see `patchModel`) */
     built: { rev: number; key: string; geo: THREE.BufferGeometry; bgeo: THREE.BufferGeometry; outline: THREE.BufferGeometry | null; edge: THREE.BufferGeometry | null; pick: THREE.Mesh; core: number } | null;
+    /** the `srev` of the scene the meshes were last built or patched from (a scene that says it draws the same needs no build, #559) */
+    drawn: number | null;
     fitted: boolean;
     fitNext: boolean;
     section: THREE.Plane | null;
@@ -235,7 +252,7 @@ export default function Viewport(props: Props) {
     labels: LabelSpec[];
     liveLabels: LabelSpec[];
     labelEls: Map<string, HTMLDivElement>;
-  }>({ press: null, labels: [], liveLabels: [], labelEls: new Map(), op: null, last: null, lastAt: -1, lock: null, hover: null, hoverEdge: null, wall: null, rooms: [], cutaway: null, snap: null, shiftLock: false, zoomY: null, space: false, spaceUsed: false, built: null, fitted: false, fitNext: false, section: null, segs: { circle: 24, polygon: 6, spline: DEFAULT_SPLINE_SEGMENTS, loop: 1, loopT: null }, loopRing: null, rightDown: null, menuAt: -1e9, panAt: -1e9, selOverride: null });
+  }>({ press: null, labels: [], liveLabels: [], labelEls: new Map(), op: null, last: null, lastAt: -1, lock: null, hover: null, hoverEdge: null, wall: null, rooms: [], cutaway: null, snap: null, shiftLock: false, zoomY: null, zoomAt: null, space: false, spaceUsed: false, built: null, drawn: null, fitted: false, fitNext: false, section: null, segs: { circle: 24, polygon: 6, spline: DEFAULT_SPLINE_SEGMENTS, loop: 1, loopT: null }, loopRing: null, rightDown: null, menuAt: -1e9, panAt: -1e9, selOverride: null });
 
   /** render on demand: decides each animation frame whether the view needs drawing */
   const frameWatch = useRef<FrameWatch | null>(null);
@@ -281,7 +298,7 @@ export default function Viewport(props: Props) {
     const unwatchGlide = watchGlide((on) => (controls.enableDamping = on));
     controls.screenSpacePanning = true;
     controls.zoomToCursor = true;
-    controls.minDistance = FIT_RADIUS_FLOOR;
+    controls.minDistance = MIN_ZOOM_DISTANCE;
     controls.enableZoom = false; // our own wheel handler: trackpads orbit, pinch zooms
     // Four Views: OrbitControls measures a drag against the whole canvas, and a pane is half as wide and high, so the
     // model would slide at half the pointer's speed
@@ -382,12 +399,9 @@ export default function Viewport(props: Props) {
       } else {
         // zoom toward what's under the cursor (or the view's centre, if that is switched off)
         const f = Math.exp(g.amount);
-        const rc = new THREE.Raycaster();
         const rect = viewRect();
         const ndcX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
         const ndcY = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-        rc.setFromCamera(new THREE.Vector2(ndcX, ndcY), cam);
-        const focus = !prefs.zoomToCursor ? target.clone() : rc.ray.intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(cam.getWorldDirection(new THREE.Vector3()).negate(), target), new THREE.Vector3()) ?? target.clone();
         if (cam === T.ortho) {
           // toward the cursor too: the point under it stays put
           const ndc = new THREE.Vector3(prefs.zoomToCursor ? ndcX : 0, prefs.zoomToCursor ? ndcY : 0, 0);
@@ -399,10 +413,7 @@ export default function Viewport(props: Props) {
           target.add(shift);
           T.ortho.updateMatrixWorld();
         } else {
-          const minR = FIT_RADIUS_FLOOR;
-          if (f < 1 && cam.position.distanceTo(target) * f < minR) return;
-          cam.position.sub(focus).multiplyScalar(f).add(focus);
-          target.sub(focus).multiplyScalar(f).add(focus);
+          zoomPerspective(f, e, prefs.zoomToCursor);
         }
       }
       if (cam === T.ortho) T.persp.position.copy(cam.position);
@@ -541,7 +552,8 @@ export default function Viewport(props: Props) {
     let paneNamesNow: string[] = [];
     const loop = () => {
       // put away under the Layout workspace: nothing moves, nothing is drawn, until it shows again
-      if (live.current.paused) {
+      // (dev builds: a timing test stops the drawing, so software drawing of a big model doesn't hide what the page's own code costs)
+      if (live.current.paused || (import.meta.env.DEV && (window as unknown as Record<string, unknown>).__pauseRender)) {
         frames.invalidate();
         raf = requestAnimationFrame(loop);
         return;
@@ -853,7 +865,10 @@ export default function Viewport(props: Props) {
       }
       // words from a file or an agent: hidden and direction-turning characters out, one line, kept to a readable length
       // (the rest is in the tip); the label's width is capped too (_labels.scss), so a long note can't cover the view
-      const words = cleanLabel(spec.text, MAX_LABEL_CHARS);
+      // a length being typed shows on the first live label, where the eye is, not only in the Value box (#512)
+      const draft = spec.key === "live0" ? live.current.typedDraft?.trim() : "";
+      el.classList.toggle("typed", !!draft);
+      const words = cleanLabel(draft || spec.text, MAX_LABEL_CHARS);
       const span = el.firstChild as HTMLSpanElement;
       span.textContent = words.length < MAX_LABEL_CHARS ? words : `${words.slice(0, MAX_LABEL_CHARS - 1)}…`;
       el.classList.toggle("picked", spec.dim === true && spec.id === pickedDimension());
@@ -877,6 +892,11 @@ export default function Viewport(props: Props) {
       el.style.transform = `translate(${ox + (q.x * 0.5 + 0.5) * w}px, ${oy + (-q.y * 0.5 + 0.5) * h}px) translate(-50%, -50%)`;
     }
   }
+
+  // the typed draft changes without the pointer moving: redraw the live labels with it
+  useEffect(() => {
+    if (st.current.liveLabels.length) syncLabels();
+  }, [props.typedDraft]);
 
   function setLive(specs: { p: THREE.Vector3; text: string }[]) {
     st.current.liveLabels = specs.map((x, i) => ({ key: `live${i}`, p: x.p, text: x.text, live: true }));
@@ -1136,6 +1156,7 @@ export default function Viewport(props: Props) {
     const T = t.current;
     const whole = live.current.scene;
     if (!T || !whole) return;
+    st.current.drawn = whole.srev ?? null;
     // a scene with repeated components: they are drawn as instances (the lists below are the rest of the scene), unless the
     // look needs every triangle in one list; then the page expands them (instanced.ts) and draws them as before
     const instanced = instancingFor(whole, live.current.styles, cageEd.current?.o.group ?? null);
@@ -1181,9 +1202,7 @@ export default function Viewport(props: Props) {
     geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
     // colors come per triangle; each corner gets its triangle's color
     const corners = (c: ArrayLike<number>) => {
-      const out = new Float32Array(c.length * 3);
-      for (let t = 0; t < c.length / 3; t++) for (let k = 0; k < 3; k++) out.set([c[t * 3], c[t * 3 + 1], c[t * 3 + 2]], t * 9 + k * 3);
-      return new THREE.BufferAttribute(out, 3);
+      return new THREE.BufferAttribute(cornerColors(c), 3);
     };
     // vertex colours (an rgb tint per vertex) multiply the face colour, so a white material shows them pure
     const vc = live.current.styles.vertexColors !== false && s.vcolors?.length === s.positions.length ? s.vcolors : null;
@@ -1454,6 +1473,8 @@ export default function Viewport(props: Props) {
           const ls = new LineSegments2(lg, m);
           if (b.dash.length > 0) ls.computeLineDistances();
           ls.userData.pen = true;
+          // a wide line is a mesh of quads: AO's depth pass would draw its bare quad at the origin, a black square (#514)
+          skipAO(ls);
           T.model.add(ls);
         }
       }
@@ -1532,6 +1553,8 @@ export default function Viewport(props: Props) {
           const ls = new LineSegments2(lg, lm);
           ls.userData.sectionOutline = ol.tag;
           ls.userData.pen = true;
+          // a wide line is a mesh of quads: AO's depth pass would draw its bare quad at the origin, a black square (#514)
+          skipAO(ls);
           T2.model.add(ls);
         }
         const lift2 = plane.normal.clone().multiplyScalar(0.002);
@@ -1610,10 +1633,14 @@ export default function Viewport(props: Props) {
     const T = t.current;
     const b = st.current.built;
     const p = s.patch;
-    if (!T || !b || !p || b.rev !== p.baseRev || b.key !== JSON.stringify(live.current.styles) || st.current.section || st.current.cutaway || s.srev == null) return false;
+    const no = (why: string) => {
+      if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__patchWhy = why;
+      return false;
+    };
+    if (!T || !b || !p || b.rev !== p.baseRev || b.key !== JSON.stringify(live.current.styles) || st.current.section || st.current.cutaway || s.srev == null) return no(!b ? "no plain build to follow" : !p ? "no patch" : b.rev !== p.baseRev ? `rev ${b.rev} vs base ${p?.baseRev}` : "style/section");
     // (a style that needs more than the plain meshes, or something that was not in the first build, builds it all)
-    if (s.edgeStyle?.length || s.seams?.length || s.ghostEdges?.length || s.vcolors?.length || s.triTex.some((i) => i >= 0) || (s.activeGroup != null || s.editing != null) && live.current.styles.hideRest) return false;
-    if (b.core > T.model.children.length) return false;
+    if (s.edgeStyle?.length || s.seams?.length || s.ghostEdges?.length || s.vcolors?.length || s.triTex.some((i) => i >= 0) || (s.activeGroup != null || s.editing != null) && live.current.styles.hideRest) return no("extras in scene");
+    if (b.core > T.model.children.length) return no("core");
     modelHead(s);
     // the arrays of each mesh, changed as the scene's were
     const put = (g: THREE.BufferGeometry, name: string, ops: [number, number, number][], stride: number, add: Float32Array) => {
@@ -1634,9 +1661,7 @@ export default function Viewport(props: Props) {
       return true;
     };
     const corners = (c: Float32Array) => {
-      const out = new Float32Array(c.length * 3);
-      for (let t = 0; t < c.length / 3; t++) for (let k = 0; k < 3; k++) out.set([c[t * 3], c[t * 3 + 1], c[t * 3 + 2]], t * 9 + k * 3);
-      return out;
+      return cornerColors(c);
     };
     const a = p.added;
     const shade = smoothNormals(a.positions);
@@ -1671,6 +1696,7 @@ export default function Viewport(props: Props) {
     }
     liveRef.current.tris = s.triFace.length;
     b.rev = s.srev;
+    st.current.drawn = s.srev;
     modelTail(T, s, b.pick, []);
     return true;
   }
@@ -1685,9 +1711,16 @@ export default function Viewport(props: Props) {
       else exitCage();
     }
     const tView = performance.now();
-    const patched = !!scene.patch && patchModel(scene);
-    if (!patched) buildModel();
-    if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__viewTimes = { kind: patched ? "patch" : "build", ms: performance.now() - tView };
+    // the engine says only the open group moved: the meshes are the ones drawn already (Hide Rest and an open component draw from it, so they build)
+    const same = !!scene.same && scene.sameBase === st.current.drawn && scene.srev != null && !live.current.styles.hideRest && scene.editing == null && !cageEd.current;
+    if (same) {
+      modelHead(scene);
+      st.current.drawn = scene.srev!;
+      if (st.current.built) st.current.built.rev = scene.srev!;
+    }
+    const patched = !same && !!scene.patch && patchModel(scene);
+    if (!same && !patched) buildModel();
+    if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__viewTimes = { kind: same ? "same" : patched ? "patch" : "build", ms: performance.now() - tView };
     if (!st.current.fitted || st.current.fitNext) {
       st.current.fitted = true;
       st.current.fitNext = false;
@@ -1697,6 +1730,8 @@ export default function Viewport(props: Props) {
       }
     }
     drawOverlay();
+    // points to line up with that this model no longer has go (#516)
+    pruneRecent(sceneNow());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scene]);
 
@@ -1775,7 +1810,13 @@ export default function Viewport(props: Props) {
   // ---------------------------------------------------------------- helpers
   const sceneNow = () => live.current.scene!;
   const selNow = () => st.current.selOverride ?? live.current.sel;
-  const faceById = (id: number) => sceneNow().faces.find((f) => f.id === id) ?? null;
+  // (by id from a table made once for each scene: a hover looks a face up at every move, and a big model has 200,000 of them, #559)
+  const faceTable = useRef<{ scene: Scene; byId: Map<number, FaceInfo> } | null>(null);
+  const faceById = (id: number) => {
+    const s = sceneNow();
+    if (faceTable.current?.scene !== s) faceTable.current = { scene: s, byId: new Map(s.faces.map((f) => [f.id, f])) };
+    return faceTable.current.byId.get(id) ?? null;
+  };
   const groupOfFace = (id: number) => faceById(id)?.group ?? null;
 
   function rect() {
@@ -2070,18 +2111,31 @@ export default function Viewport(props: Props) {
     const m = new THREE.Vector2(e.clientX - r.left, e.clientY - r.top);
     const hit = pick(e);
     const R = ray(e);
-    const sc = (p: THREE.Vector3) => {
-      const q = p.clone().project(T.camera);
-      return new THREE.Vector2((q.x * 0.5 + 0.5) * r.width, (-q.y * 0.5 + 0.5) * r.height);
-    };
     let best: { id: number; d: number } | null = null;
+    // (a model of a million lines: this runs on every mouse move and click, so the lines that are nowhere near the cursor are
+    // turned down with plain numbers, no vectors made, and a group's answer is worked out once; #559)
+    T.camera.updateMatrixWorld();
+    const me = new THREE.Matrix4().multiplyMatrices(T.camera.projectionMatrix, T.camera.matrixWorldInverse).elements;
+    const sx = (x: number, y: number, z: number) => ((me[0] * x + me[4] * y + me[8] * z + me[12]) / (me[3] * x + me[7] * y + me[11] * z + me[15]) * 0.5 + 0.5) * r.width;
+    const sy = (x: number, y: number, z: number) => (-((me[1] * x + me[5] * y + me[9] * z + me[13]) / (me[3] * x + me[7] * y + me[11] * z + me[15])) * 0.5 + 0.5) * r.height;
+    const closed = new Map<number | null, boolean>();
+    const tool = live.current.tool;
+    const xray = live.current.styles.xray;
     for (const ed of s.edgeList) {
-      if (ed.soft && !live.current.styles.xray && live.current.tool !== "flipedge" && live.current.tool !== "insertloop") continue;
+      if (ed.soft && !xray && tool !== "flipedge" && tool !== "insertloop") continue;
+      const ax = sx(ed.a[0], ed.a[1], ed.a[2]), ay = sy(ed.a[0], ed.a[1], ed.a[2]);
+      const bx = sx(ed.b[0], ed.b[1], ed.b[2]), by = sy(ed.b[0], ed.b[1], ed.b[2]);
+      // a line is no nearer than the box round its ends
+      if ((ax < m.x - 5 && bx < m.x - 5) || (ax > m.x + 5 && bx > m.x + 5) || (ay < m.y - 5 && by < m.y - 5) || (ay > m.y + 5 && by > m.y + 5)) continue;
       // edges inside a closed group belong to the group: the click takes the group.
       // Flip edge is the exception: it works on terrain, which is always a group (like the other Sandbox tools)
-      if (live.current.tool !== "flipedge" && selectableGroup(ed.group) != null) continue;
-      const a = sc(V(ed.a));
-      const b = sc(V(ed.b));
+      if (tool !== "flipedge") {
+        let c = closed.get(ed.group);
+        if (c === undefined) closed.set(ed.group, (c = selectableGroup(ed.group) != null));
+        if (c) continue;
+      }
+      const a = new THREE.Vector2(ax, ay);
+      const b = new THREE.Vector2(bx, by);
       const ab = b.clone().sub(a);
       const tt = Math.max(0, Math.min(1, m.clone().sub(a).dot(ab) / Math.max(ab.lengthSq(), 1e-9)));
       const d = a.clone().addScaledVector(ab, tt).distanceTo(m);
@@ -2190,6 +2244,18 @@ export default function Viewport(props: Props) {
     return new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color, depthTest }));
   }
 
+  /** Segments (6 numbers each) as screen-wide lines drawn over everything: the selected edges. */
+  function wideLines(pos: number[], color: number, px: number): LineSegments2 {
+    const g = new LineSegmentsGeometry();
+    g.setPositions(pos);
+    const el = t.current!.renderer.domElement;
+    const m = new LineMaterial({ color, linewidth: px, depthTest: false, worldUnits: false });
+    m.resolution.set(el.clientWidth, el.clientHeight);
+    const l = new LineSegments2(g, m);
+    l.renderOrder = 21;
+    return l;
+  }
+
   /** A 2 px preview line that's easy to see (WebGL's own lines are 1 px). */
   function polyline(points: THREE.Vector3[], color = ACCENT, loop = false, dashed = false): Line2 {
     const pts = loop ? [...points, points[0]] : points;
@@ -2252,15 +2318,19 @@ export default function Viewport(props: Props) {
     T.overlay.clear();
     const sel = selNow();
     const owners = ownersOf(sel);
-    if (owners.size) T.overlay.add(overlayMesh(trianglesOf(owners), 0.24));
+    // the person's selection look (#513): a stronger tint, and edges drawn wide over the model's own line work
+    // (a 1 px line in the accent was lost under Profiles and Line weights)
+    const look = selLook.current;
+    const selColor = hexNumber(look.color);
+    if (owners.size) T.overlay.add(overlayMesh(trianglesOf(owners), look.tint, selColor));
     const sl = selectionLines(sel);
-    if (sl.length) T.overlay.add(lines(sl, ACCENT, false));
+    if (sl.length) T.overlay.add(look.width > 1 ? wideLines(sl, selColor, look.width) : lines(sl, selColor, false));
     // a box around whole groups / components
     for (const id of [...sel.groups, ...sel.instances]) {
       const pos = trianglesOf(sel.groups.includes(id) ? groupFaces(id) : new Set([id]));
       if (!pos.length) continue;
       const b = new THREE.Box3().setFromBufferAttribute(new THREE.Float32BufferAttribute(pos, 3));
-      T.overlay.add(new THREE.Box3Helper(b, new THREE.Color(ACCENT)));
+      T.overlay.add(new THREE.Box3Helper(b, new THREE.Color(selColor)));
     }
     // what a click would do, shown on what it would do it to
     const tool = live.current.tool;
@@ -2466,18 +2536,51 @@ export default function Viewport(props: Props) {
     return { x: (q.x * 0.5 + 0.5) * r.width, y: (-q.y * 0.5 + 0.5) * r.height };
   }
 
+  /**
+   * Zoom the perspective camera by f (< 1 in, > 1 out) toward what is under the pointer: the surface point hit, else the
+   * point at the target's depth under the pointer. The step is a fraction of the distance to that point, so it shrinks
+   * as the view closes in and never stalls, and the orbit target is re-seated at that depth: the target (which the next
+   * zoom and the near plane are measured from) can no longer sit far behind the thing being looked at (#557).
+   */
+  function zoomPerspective(f: number, at: { clientX: number; clientY: number } | null, toCursor = true) {
+    const T = t.current;
+    if (!T) return;
+    const cam = T.persp;
+    const target = T.controls.target;
+    const fwd = cam.getWorldDirection(new THREE.Vector3());
+    let focus: THREE.Vector3;
+    if (at && toCursor) {
+      const r = ray(at);
+      const hit = pick(at);
+      const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(fwd.clone().negate(), target);
+      focus = hit?.point ?? r.intersectPlane(plane, new THREE.Vector3()) ?? target.clone();
+    } else {
+      // no pointer (keys, the view's centre): the model under the middle of the view, else the target
+      const hit = pick(rect().width ? { clientX: rect().left + rect().width / 2, clientY: rect().top + rect().height / 2 } : { clientX: 0, clientY: 0 });
+      focus = hit?.point ?? target.clone();
+    }
+    const dist = cam.position.distanceTo(focus);
+    if (f < 1 && dist * f < MIN_ZOOM_DISTANCE) {
+      // the last bit: land at the floor, rather than stop short of it
+      if (dist <= MIN_ZOOM_DISTANCE * 1.0001) return;
+      f = MIN_ZOOM_DISTANCE / dist;
+    }
+    cam.position.sub(focus).multiplyScalar(f).add(focus);
+    // the target keeps its place on the view line, at the distance of what is looked at
+    const depth = Math.max(focus.clone().sub(cam.position).dot(fwd), MIN_ZOOM_DISTANCE);
+    target.copy(cam.position).addScaledVector(fwd, depth);
+    cam.updateMatrixWorld();
+  }
+
   /** Move the camera toward (f < 1) or away from the target. */
-  function dolly(f: number) {
+  function dolly(f: number, at?: { clientX: number; clientY: number }) {
     const T = t.current;
     if (!T) return;
     if (T.camera === T.ortho) {
       T.ortho.zoom = THREE.MathUtils.clamp(T.ortho.zoom / f, 0.02, 200);
       T.ortho.updateProjectionMatrix();
     } else {
-      const target = T.controls.target;
-      const off = T.camera.position.clone().sub(target).multiplyScalar(f);
-      if (off.length() < FIT_RADIUS_FLOOR) return;
-      T.camera.position.copy(target).add(off);
+      zoomPerspective(f, at ?? null, !!at);
       syncPerspectiveNear();
     }
     T.controls.update();
@@ -2498,6 +2601,8 @@ export default function Viewport(props: Props) {
     st.current.snap = sn;
     if (sn.from) t.current!.preview.add(polyline([sn.from, sn.p], sn.axis != null ? AXIS_COLORS[sn.axis] : 0x8a8ea0, false, true));
     if (sn.from2) t.current!.preview.add(polyline([sn.from2, sn.p], sn.axis2 != null ? AXIS_COLORS[sn.axis2] : 0x8a8ea0, false, true));
+    // the edge a Parallel or Extension snap follows (#520), in magenta like SketchUp's
+    if (sn.ref) t.current!.preview.add(polyline(sn.ref, PARALLEL_COLOR));
     const r = rect();
     const q = sn.p.clone().project(t.current!.camera);
     setHint({ x: (q.x * 0.5 + 0.5) * r.width, y: (-q.y * 0.5 + 0.5) * r.height, label: sn.label, kind: sn.kind });
@@ -2522,7 +2627,7 @@ export default function Viewport(props: Props) {
   }
 
   function axisColor(sn: Snap): number {
-    return sn.kind === "axis" && sn.axis != null ? AXIS_COLORS[sn.axis] : 0x1d1e24;
+    return sn.kind === "axis" && sn.axis != null ? AXIS_COLORS[sn.axis] : sn.kind === "parallel" ? PARALLEL_COLOR : 0x1d1e24;
   }
 
   async function run(cmd: Record<string, unknown>): Promise<Reply> {
@@ -3203,6 +3308,11 @@ export default function Viewport(props: Props) {
     },
     view,
     camera,
+    playRig: () => {
+      const T = t.current;
+      if (!T || T.camera !== T.persp) return null;
+      return { camera: T.persp, controls: T.controls, el: T.renderer.domElement, groundZ: () => T.groundZ };
+    },
     goTo,
     clearSection: () => void live.current.run({ cmd: "section_off" }),
     setSection: (origin: Vec3, normal: Vec3) => {
@@ -4199,26 +4309,57 @@ export default function Viewport(props: Props) {
       L.onMeasure(tl(op.copy ? "menu.copy" : "vp.m.distance"), fmt(op.delta.length()));
       return;
     };
-    const moveRotate = ({ e, L, op }: MoveArgs<"rotate">) => {
-      const q = ray(e).intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(op.n, op.center), new THREE.Vector3());
-      if (!q) return;
+    /** Rotate's start or end point: a snapped point (endpoint, midpoint, on an edge…) laid into the turning plane, or
+     *  where the pointer meets that plane when nothing is near */
+    const rotatePoint = (E: InferEnv, e: { clientX: number; clientY: number }, op: { center: THREE.Vector3; n: THREE.Vector3 }): { p: THREE.Vector3; snap: Snap | null } | null => {
+      const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(op.n, op.center);
+      const sn = infer(E, e, { anchor: op.center });
+      if (sn.kind !== "face" && sn.kind !== "ground" && sn.kind !== "plane") {
+        const p = plane.projectPoint(sn.p, new THREE.Vector3());
+        if (p.distanceTo(op.center) > 1e-4) return { p, snap: sn };
+      }
+      const q = ray(e).intersectPlane(plane, new THREE.Vector3());
+      return q ? { p: q, snap: null } : null;
+    };
+    const moveRotate = ({ e, L, E, op }: MoveArgs<"rotate">) => {
+      // the start and end points snap like any other point (#515), then lie flat in the turning plane
+      const at = rotatePoint(E, e, op);
+      if (!at) return;
+      const q = at.p;
       const [u, v] = basis(op.n);
       const R = Math.max(0.5, q.distanceTo(op.center));
       const ring = Array.from({ length: 48 }, (_, i) => op.center.clone().addScaledVector(u, Math.cos((i / 48) * Math.PI * 2) * R).addScaledVector(v, Math.sin((i / 48) * Math.PI * 2) * R));
       T.preview.add(polyline(ring, 0x3e63dd, true));
+      if (at.snap) showSnap(at.snap);
+      else setHint(null);
       if (!op.ref) {
         T.preview.add(polyline([op.center, q], 0x8a8ea0));
+        setLive([]);
         L.onMeasure(tl("uv.angle"), tl("vp.m.clickStart"));
         return;
       }
       const a0 = op.ref.clone().sub(op.center);
       const a1 = q.clone().sub(op.center);
       let ang = THREE.MathUtils.radToDeg(Math.atan2(a0.clone().cross(a1).dot(op.n), a0.dot(a1)));
+      // free pointing rounds to 15° steps near them; a snapped point means exactly that point's angle
       const s15 = Math.round(ang / 15) * 15;
-      if (Math.abs(ang - s15) < 2.5) ang = s15;
+      if (!at.snap && Math.abs(ang - s15) < 2.5) ang = s15;
       op.angle = ang;
       T.preview.add(polyline([op.center, op.ref], 0x8a8ea0));
       T.preview.add(polyline([op.center, q], ACCENT));
+      // the angle swept, as an arc between the two arms, with its size on a tag where you're looking
+      const r0 = Math.min(a0.length(), a1.length(), R) * 0.4;
+      const from = a0.clone().normalize();
+      const side = op.n.clone().cross(from).normalize();
+      const sweep = THREE.MathUtils.degToRad(ang);
+      const steps = Math.max(2, Math.ceil(Math.abs(ang) / 5));
+      const arc = Array.from({ length: steps + 1 }, (_, i) => {
+        const t2 = (sweep * i) / steps;
+        return op.center.clone().addScaledVector(from, Math.cos(t2) * r0).addScaledVector(side, Math.sin(t2) * r0);
+      });
+      if (r0 > 1e-6) T.preview.add(polyline(arc, ACCENT));
+      const mid = op.center.clone().addScaledVector(from, Math.cos(sweep / 2) * r0 * 1.6).addScaledVector(side, Math.sin(sweep / 2) * r0 * 1.6);
+      setLive([{ p: mid, text: `${ang.toFixed(1)}°` }]);
       const c = op.center;
       if (op.ids.length) ghost(new THREE.Matrix4().makeTranslation(c.x, c.y, c.z).multiply(new THREE.Matrix4().makeRotationAxis(op.n, THREE.MathUtils.degToRad(ang))).multiply(new THREE.Matrix4().makeTranslation(-c.x, -c.y, -c.z)));
       // the protractor: the guide it will lay, long and dashed
@@ -4307,7 +4448,7 @@ export default function Viewport(props: Props) {
           c.drag = { ...c.drag, x: e.clientX, y: e.clientY };
           return;
         }
-        if (c.drag && tool === "zoomwindow" && c.box) {
+        if (c.drag && (tool === "zoomwindow" || tool === "zoom") && c.box) {
           Object.assign(c.box.style, { left: Math.min(c.drag.x, e.clientX) + "px", top: Math.min(c.drag.y, e.clientY) + "px", width: Math.abs(e.clientX - c.drag.x) + "px", height: Math.abs(e.clientY - c.drag.y) + "px" });
           return;
         }
@@ -4329,7 +4470,7 @@ export default function Viewport(props: Props) {
       if (L.tool === "zoom" && e.buttons & 1 && st.current.zoomY != null) {
         const dy = e.clientY - st.current.zoomY;
         st.current.zoomY = e.clientY;
-        dolly(Math.exp(dy * 0.01));
+        dolly(Math.exp(dy * 0.01), st.current.zoomAt ?? e);
         return;
       }
       if (!L.scene || st.current.space || L.tool === "orbit" || L.tool === "pan" || L.tool === "zoom" || (e.buttons & 6) !== 0) return;
@@ -4701,7 +4842,7 @@ export default function Viewport(props: Props) {
     const downProtractor = async ({ e, E, op }: DownArgs) => {
       if (op?.t === "rotate") {
         if (op.ref) return void (await commitRotate());
-        const q = ray(e).intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(op.n, op.center), new THREE.Vector3());
+        const q = rotatePoint(E, e, op)?.p;
         if (q && q.distanceTo(op.center) > 1e-4) op.ref = q;
         return;
       }
@@ -4714,7 +4855,7 @@ export default function Viewport(props: Props) {
       if (op?.t === "scale") return void (await commitScale());
       if (op?.t === "rotate") {
         if (op.ref) return void (await commitRotate());
-        const q = ray(e).intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(op.n, op.center), new THREE.Vector3());
+        const q = rotatePoint(E, e, op)?.p;
         if (q && q.distanceTo(op.center) > 1e-4) op.ref = q;
         return;
       }
@@ -5087,7 +5228,7 @@ export default function Viewport(props: Props) {
         L.setSel(r.ok ? { ...EMPTY, groups: (r.groups as number[]) ?? [] } : EMPTY);
         return;
       }
-      if (e.button === 0 && !st.current.space && CAMERA_TOOLS.includes(L.tool)) {
+      if (e.button === 0 && !st.current.space && (CAMERA_TOOLS.includes(L.tool) || (L.tool === "zoom" && e.shiftKey))) {
         const c = camTool.current;
         el.setPointerCapture(e.pointerId);
         rememberView();
@@ -5110,7 +5251,7 @@ export default function Viewport(props: Props) {
         }
         c.drag = { x: e.clientX, y: e.clientY, at: performance.now() };
         if (L.tool === "walk") walkLoop();
-        if (L.tool === "zoomwindow") {
+        if (L.tool === "zoomwindow" || L.tool === "zoom") {
           const b = document.createElement("div");
           b.className = "select-box";
           Object.assign(b.style, { position: "fixed", left: e.clientX + "px", top: e.clientY + "px", width: "0px", height: "0px", pointerEvents: "none", zIndex: "40" });
@@ -5130,6 +5271,7 @@ export default function Viewport(props: Props) {
       }
       if (L.tool === "zoom" && e.button === 0) {
         st.current.zoomY = e.clientY;
+        st.current.zoomAt = { clientX: e.clientX, clientY: e.clientY };
         el.setPointerCapture(e.pointerId);
         return;
       }
@@ -5236,7 +5378,7 @@ export default function Viewport(props: Props) {
         if (c.drag && e.button === 0) {
           const d = c.drag;
           c.drag = null;
-          if (L.tool === "zoomwindow" && c.box) {
+          if ((L.tool === "zoomwindow" || L.tool === "zoom") && c.box) {
             c.box.remove();
             c.box = null;
             const r = rect();

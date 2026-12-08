@@ -31,6 +31,14 @@
     border-radius: 2px;
   }
 
+  /* Parallel to Edge, Edge Extension (#520): magenta */
+  &.parallel,
+  &.extension {
+    background: #d23fd2;
+    border-color: $white;
+    box-shadow: 0 0 0 1.5px #d23fd2;
+  }
+
   &.axis {
     @include size(7px);
     background: #1d1e24;

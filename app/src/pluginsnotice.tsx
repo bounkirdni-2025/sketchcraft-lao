@@ -21,13 +21,16 @@ const HAD_SETTINGS = (() => {
 // a brand-new install has nothing to be told about: mark it seen now, so it doesn't turn up on the second launch
 if (!HAD_SETTINGS) store.set(NOTICE_KEY, "seen");
 
-/** Show the note? Not under automation (test browsers), not once dismissed, and only where the app was used before. */
+/** Show the note? Only in the desktop app: the browser build (/try) never had these plugins built in, so it has
+ *  nothing to tell (#509). Not under automation (test browsers), not once dismissed, and only where the app was used
+ *  before. */
 export function showMovedNotice(
   get: (k: string) => string | null = store.get,
   used: boolean = HAD_SETTINGS,
   automated = typeof navigator !== "undefined" && !!navigator.webdriver,
+  desktop = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window,
 ): boolean {
-  return !automated && used && get(NOTICE_KEY) !== "seen";
+  return desktop && !automated && used && get(NOTICE_KEY) !== "seen";
 }
 
 export function PluginsMovedNotice({ show = showMovedNotice() }: { show?: boolean }) {

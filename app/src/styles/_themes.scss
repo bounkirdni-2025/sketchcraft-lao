@@ -164,6 +164,23 @@
   position: relative;
 }
 
+.render-mode {
+  margin: 0 0 8px;
+}
+
+.render-frames {
+  align-items: center;
+
+  input[type="number"] {
+    width: 4.5em;
+  }
+}
+
+.render-saves {
+  display: block;
+  margin-top: 6px;
+}
+
 .render-progress {
   position: absolute;
   left: 10px;

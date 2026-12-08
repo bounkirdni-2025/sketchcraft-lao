@@ -102,5 +102,18 @@ export async function feel(contextOptions = {}) {
     await b.close();
     process.exit(failed ? 1 : 0);
   };
-  return { p, X, scene, until, near, zTop, camera, plan, iso, px, move, click, key, type, activeTool, busy, fresh, story, instances, check, wait, done };
+  /** Window > Display settings (Style, Paint and the document counts moved there from the right panel) */
+  const openDisplay = async () => {
+    await p.locator('[role=menubar] > .menubar-item > button[data-menu="window"]').click();
+    await p.getByRole('menuitem', { name: /Display settings/ }).click();
+    await p.locator('.sheet.display-settings').waitFor();
+  };
+  const withDisplay = async (fn) => {
+    await openDisplay();
+    const r = await fn();
+    await p.keyboard.press('Escape');
+    await p.locator('.sheet.display-settings').waitFor({ state: 'detached' });
+    return r;
+  };
+  return { p, X, scene, until, near, zTop, camera, plan, iso, px, move, click, key, type, activeTool, busy, fresh, story, instances, check, wait, done, openDisplay, withDisplay };
 }

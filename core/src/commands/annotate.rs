@@ -28,6 +28,37 @@ impl Engine {
             v["laid_out"] = json!(true);
             return Ok(v);
         }
+        // the plugin's notebook and the report are about the whole model, never the component open for editing
+        if let Command::Quantities { ids } = &cmd {
+            if self.ctx.is_some() {
+                bail!("close the component you are editing first, then measure the model");
+            }
+            return crate::quantities::report(&self.model, ids);
+        }
+        if let Command::PluginData { plugin, value } = cmd {
+            let ok = !plugin.is_empty() && plugin.len() <= 40 && plugin.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
+            if !ok {
+                bail!("a plugin's id is lowercase letters, digits and dashes, up to 40 ({plugin:?})");
+            }
+            let store = &mut self.model.plugin_data;
+            return Ok(match value {
+                None => json!({"value": store.get(&plugin)}),
+                Some(v) if v.is_empty() => {
+                    store.remove(&plugin);
+                    json!({"value": null})
+                }
+                Some(v) => {
+                    if v.len() > 64 * 1024 {
+                        bail!("a plugin may keep at most 64 KB in the model");
+                    }
+                    if !store.contains_key(&plugin) && store.len() >= 50 {
+                        bail!("the model already keeps data for 50 plugins");
+                    }
+                    store.insert(plugin, v.clone());
+                    json!({"value": v})
+                }
+            });
+        }
         let ctx = self.ctx;
         let m: &mut Model = active_model!(self);
         Ok(match cmd {

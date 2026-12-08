@@ -3,7 +3,7 @@ import english from "../src/locale-en";
 import italian from "../src/locale-it";
 import { formatCombo, presetBindings } from "../src/keymap";
 import { buildMenuActions, type MenuCtx } from "../src/menuactions";
-import { leaves, MENUS, type MenuItem } from "../src/menumodel";
+import { KEY_MENU, leaves, MENUS, type MenuItem } from "../src/menumodel";
 import { TOOL_INFO } from "../src/workspace";
 
 /** a stand-in for the app: every handler records its own name */
@@ -58,6 +58,7 @@ function stub(over: Partial<MenuCtx> = {}): { ctx: MenuCtx; calls: string[] } {
     mesh: rec("mesh"),
     setLanguage: rec("setLanguage"),
     open: group("open"),
+    anim: { on: false, available: true, autoKey: false, canPaste: false, key: rec("anim.key"), toggleAuto: rec("anim.toggleAuto"), deleteKeys: rec("anim.deleteKeys"), copyKeys: rec("anim.copyKeys"), pasteKeys: rec("anim.pasteKeys"), tangent: rec("anim.tangent") },
     checkForUpdates: rec("checkForUpdates"),
     openLink: rec("openLink"),
     ...over,
@@ -65,7 +66,7 @@ function stub(over: Partial<MenuCtx> = {}): { ctx: MenuCtx; calls: string[] } {
   return { ctx, calls };
 }
 
-const ids = leaves().map((l) => l.id);
+const ids = leaves([...MENUS, KEY_MENU]).map((l) => l.id);
 
 describe("the menus", () => {
   it("are File, Edit, View, Camera, Draw, Tools, Window and Help", () => {
@@ -77,6 +78,7 @@ describe("the menus", () => {
     const actions = buildMenuActions(ctx);
     for (const id of ids) {
       expect(actions[id], id).toBeDefined();
+      if (id === "key.bake") continue; // greyed out: the engine cannot bake yet
       const before = calls.length;
       actions[id].run();
       expect(calls.length - before, id).toBe(1);

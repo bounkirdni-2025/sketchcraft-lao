@@ -13,7 +13,7 @@ export interface Snap {
   from?: THREE.Vector3;
   /** a second hovered point it lines up with, along `axis2`: `p` is where the two lines cross */
   from2?: THREE.Vector3;
-  kind: "endpoint" | "center" | "origin" | "midpoint" | "guide-point" | "scan-point" | "axis" | "on-edge" | "on-guide" | "face" | "ground" | "plane";
+  kind: "endpoint" | "center" | "origin" | "midpoint" | "guide-point" | "scan-point" | "axis" | "parallel" | "on-edge" | "extension" | "on-guide" | "face" | "ground" | "plane";
   label: string;
   axis?: Axis;
   axis2?: Axis;
@@ -22,6 +22,8 @@ export interface Snap {
   face?: FaceInfo;
   /** the plane this point lies in (face normal, or up for the ground) */
   normal: THREE.Vector3;
+  /** the edge a "parallel" or "extension" snap follows (#520), to show it */
+  ref?: [THREE.Vector3, THREE.Vector3];
 }
 
 // Points the cursor recently rested on: you can line up with them later
@@ -32,8 +34,53 @@ function remember(p: THREE.Vector3) {
   recent.push(p.clone());
   if (recent.length > 4) recent.shift();
 }
+// Edges the cursor recently rested on (#520): drawing from a point, a direction parallel to one locks on ("Parallel
+// to Edge", magenta, as in SketchUp), and past its ends the cursor can run along its line ("Edge Extension").
+const recentEdges: [THREE.Vector3, THREE.Vector3][] = [];
+function rememberEdge(a: THREE.Vector3, b: THREE.Vector3) {
+  const same = (e: [THREE.Vector3, THREE.Vector3]) => (e[0].distanceTo(a) < 1e-6 && e[1].distanceTo(b) < 1e-6) || (e[0].distanceTo(b) < 1e-6 && e[1].distanceTo(a) < 1e-6);
+  const i = recentEdges.findIndex(same);
+  if (i >= 0) recentEdges.splice(i, 1);
+  recentEdges.push([a.clone(), b.clone()]);
+  if (recentEdges.length > 2) recentEdges.shift();
+}
+/** along one of the drawing axes (axis inference covers those already) */
+const onAnAxis = (d: THREE.Vector3) => AXES.some((x) => Math.abs(Math.abs(d.dot(x)) - 1) < 1e-6);
+
 export function forgetRecent() {
   recent.length = 0;
+  recentEdges.length = 0;
+}
+
+/** Drop remembered points the model no longer has (#516): after an erase, an undo or a new model they were invisible
+ *  things to line up with, so an empty view still had "From Point" snaps. Run when the scene changes. */
+export function pruneRecent(s: Scene) {
+  if (!recent.length && !recentEdges.length) return;
+  const keep = (r: THREE.Vector3) => {
+    const near = (x: number, y: number, z: number) => Math.abs(x - r.x) < 1e-6 && Math.abs(y - r.y) < 1e-6 && Math.abs(z - r.z) < 1e-6;
+    const o = s.axes ? s.axes[0] : [0, 0, 0];
+    if (near(o[0], o[1], o[2])) return true;
+    const e = s.edges;
+    for (let i = 0; i < e.length; i += 6) {
+      if (near(e[i], e[i + 1], e[i + 2]) || near(e[i + 3], e[i + 4], e[i + 5])) return true;
+      if (near((e[i] + e[i + 3]) / 2, (e[i + 1] + e[i + 4]) / 2, (e[i + 2] + e[i + 5]) / 2)) return true;
+    }
+    for (const g of s.guides ?? []) if (!g.dir && near(g.p[0], g.p[1], g.p[2])) return true;
+    if (s.edgeList) for (const c of curveCenters(s)) if (near(c.x, c.y, c.z)) return true;
+    return false;
+  };
+  const still = recent.filter(keep);
+  recent.length = 0;
+  recent.push(...still);
+  const hasEdge = ([a, b]: [THREE.Vector3, THREE.Vector3]) => {
+    const e = s.edges;
+    const at = (i: number, p: THREE.Vector3) => Math.abs(e[i] - p.x) < 1e-6 && Math.abs(e[i + 1] - p.y) < 1e-6 && Math.abs(e[i + 2] - p.z) < 1e-6;
+    for (let i = 0; i < e.length; i += 6) if ((at(i, a) && at(i + 3, b)) || (at(i, b) && at(i + 3, a))) return true;
+    return false;
+  };
+  const edgesStill = recentEdges.filter(hasEdge);
+  recentEdges.length = 0;
+  recentEdges.push(...edgesStill);
 }
 
 export const AXIS_COLORS = [0xe5484d, 0x30a46c, 0x3e63dd];
@@ -246,7 +293,31 @@ export function infer(env: InferEnv, e: { clientX: number; clientY: number }, op
       }
       return { p: ax.q, kind: "axis", axis: ax.k, label: `On ${AXIS_NAMES[ax.k]} Axis`, normal: plane?.normal ?? up };
     }
+    // ...or parallel to an edge rested on earlier (#520)
+    let par: { q: THREE.Vector3; d: number; e: [THREE.Vector3, THREE.Vector3] } | null = null;
+    for (const e of recentEdges) {
+      const dir = e[1].clone().sub(e[0]);
+      if (dir.lengthSq() < 1e-12) continue;
+      dir.normalize();
+      if (onAnAxis(dir)) continue;
+      const q = closestOnLine(ray, opts.anchor, dir);
+      if (!onPlane(q) || q.distanceTo(opts.anchor) < 1e-4) continue;
+      const sc = screen(env, q);
+      if (sc.behind) continue;
+      const d = Math.hypot(sc.x - mx, sc.y - my);
+      if (d < 10 && (!par || d < par.d)) par = { q, d, e };
+    }
+    if (par) return { p: par.q, kind: "parallel", label: "Parallel to Edge", along: par.e[1].clone().sub(par.e[0]).normalize(), ref: [par.e[0].clone(), par.e[1].clone()], normal: plane?.normal ?? up };
   }
+
+  // what's under the cursor: a point lined up with an earlier one mustn't leave it, or the line tool went up or down off
+  // the ground (or off a face) with nothing there to see (#516). In the sky, anything goes.
+  // (Drawing on from a point that is itself off that surface, lining up at its height is the point, so no rule then.)
+  const ground = new THREE.Plane(up, -env.groundZ);
+  let under = plane ? null : hit?.face ? new THREE.Plane().setFromNormalAndCoplanarPoint(V(hit.face.normal), hit.point) : hit ? null : ray.intersectPlane(ground, new THREE.Vector3()) ? ground : null;
+  if (under && opts.anchor && Math.abs(under.distanceToPoint(opts.anchor)) > 1e-3) under = null;
+  // only along an axis that leaves that surface (blue over the ground): level with a point at some height stays
+  const offUnder = (k: Axis) => !!under && Math.abs(AXES[k].dot(under.normal)) > 0.9;
 
   // in line with two points hovered earlier at once: where their axis lines cross (the middle
   // of a board, from the midpoints of two of its sides). It is a point, so it catches the cursor
@@ -261,7 +332,7 @@ export function infer(env: InferEnv, e: { clientX: number; clientY: number }, op
             if (ka === kb) continue;
             const q = crossing(a, AXES[ka], b, AXES[kb]);
             // (a crossing at one of the two points is that point: nothing new to line up with)
-            if (!q || q.distanceTo(a) < 1e-6 || q.distanceTo(b) < 1e-6 || !onPlane(q) || !visible(q)) continue;
+            if (!q || q.distanceTo(a) < 1e-6 || q.distanceTo(b) < 1e-6 || !onPlane(q) || offUnder(ka) || offUnder(kb) || !visible(q)) continue;
             const sc = screen(env, q);
             if (sc.behind) continue;
             const d = Math.hypot(sc.x - mx, sc.y - my);
@@ -276,7 +347,7 @@ export function infer(env: InferEnv, e: { clientX: number; clientY: number }, op
   // on an edge, a guide line or one of the drawing axes. Before "From Point": an
   // edge drawn along an axis lies on the axis lines through its own corners, so
   // From Point used to win over most of a rectangle's sides (#231)
-  let line: { p: THREE.Vector3; d: number; along: THREE.Vector3; label: string; kind: Snap["kind"] } | null = null;
+  let line: { p: THREE.Vector3; d: number; along: THREE.Vector3; label: string; kind: Snap["kind"]; a: THREE.Vector3; b: THREE.Vector3 } | null = null;
   const onSeg = (a: THREE.Vector3, b: THREE.Vector3, label: string, kind: Snap["kind"], infinite: boolean) => {
     const dir = b.clone().sub(a);
     const len = dir.length();
@@ -290,7 +361,7 @@ export function infer(env: InferEnv, e: { clientX: number; clientY: number }, op
     const sc = screen(env, q);
     if (sc.behind) return;
     const d = Math.hypot(sc.x - mx, sc.y - my);
-    if (d < 7 && (!line || d < line.d)) line = { p: q, d, along: dir.normalize(), label, kind };
+    if (d < 7 && (!line || d < line.d)) line = { p: q, d, along: dir.normalize(), label, kind, a, b };
   };
   for (let i = 0; i < segs.length; i += 6) {
     onSeg(new THREE.Vector3(segs[i], segs[i + 1], segs[i + 2]), new THREE.Vector3(segs[i + 3], segs[i + 4], segs[i + 5]), "On Edge", "on-edge", false);
@@ -302,8 +373,30 @@ export function infer(env: InferEnv, e: { clientX: number; clientY: number }, op
     for (const k of [0, 1, 2] as Axis[]) onSeg(o, o.clone().addScaledVector(AXES[k], 300), `On ${AXIS_NAMES[k]} Axis`, "on-edge", false);
   }
   if (line) {
-    const l = line as { p: THREE.Vector3; along: THREE.Vector3; label: string; kind: Snap["kind"] };
+    const l = line as { p: THREE.Vector3; along: THREE.Vector3; label: string; kind: Snap["kind"]; a?: THREE.Vector3; b?: THREE.Vector3 };
+    if (l.kind === "on-edge" && l.a && l.b) rememberEdge(l.a, l.b);
     return { p: l.p, kind: l.kind, label: l.label, along: l.along, normal: planeN.clone(), face: hit?.face ?? undefined };
+  }
+
+  // past the end of an edge rested on earlier, along its line (#520); not off the surface under the cursor
+  {
+    let ext: { q: THREE.Vector3; d: number; e: [THREE.Vector3, THREE.Vector3]; end: THREE.Vector3 } | null = null;
+    for (const e of recentEdges) {
+      const dir = e[1].clone().sub(e[0]);
+      const len = dir.length();
+      if (len < 1e-9) continue;
+      dir.divideScalar(len);
+      if (under && Math.abs(dir.dot(under.normal)) > 0.9) continue;
+      const q = closestOnLine(ray, e[0], dir);
+      const t = q.clone().sub(e[0]).dot(dir);
+      if (t >= -1e-6 && t <= len + 1e-6) continue;
+      if (!onPlane(q) || !visible(q) || (under && Math.abs(under.distanceToPoint(q)) > 1e-3)) continue;
+      const sc = screen(env, q);
+      if (sc.behind) continue;
+      const d = Math.hypot(sc.x - mx, sc.y - my);
+      if (d < 7 && (!ext || d < ext.d)) ext = { q, d, e, end: t < 0 ? e[0] : e[1] };
+    }
+    if (ext) return { p: ext.q, from: ext.end.clone(), kind: "extension", label: "Edge Extension", along: ext.e[1].clone().sub(ext.e[0]).normalize(), ref: [ext.e[0].clone(), ext.e[1].clone()], normal: planeN.clone(), face: hit?.face ?? undefined };
   }
 
   // in line with a point hovered earlier, along an axis
@@ -312,7 +405,7 @@ export function infer(env: InferEnv, e: { clientX: number; clientY: number }, op
     for (const r of recent) {
       for (const k of [0, 1, 2] as Axis[]) {
         const q = closestOnLine(ray, r, AXES[k]);
-        if (q.distanceTo(r) < 0.05 || !onPlane(q) || !visible(q)) continue;
+        if (q.distanceTo(r) < 0.05 || !onPlane(q) || offUnder(k) || !visible(q)) continue;
         const sc = screen(env, q);
         if (sc.behind) continue;
         const d = Math.hypot(sc.x - mx, sc.y - my);

@@ -8,6 +8,8 @@ import { CLASSIC_STYLE, STYLE_PRESETS } from "./styledefaults";
 import { EXAMPLES, type ExampleData, STARTER_KEYS, TEMPLATES } from "./templates";
 import type { RecentFile } from "./recent";
 import type { Styles } from "./viewport/types";
+import { UNIT_OPTIONS, type Units } from "./units";
+import type { BrowserCopy } from "./autosave";
 
 const KEY = "sketchcraft.welcome";
 
@@ -48,8 +50,30 @@ const START_NAME: Record<string, string> = { Simple: "welcome.simple", Architect
 const START_UNITS: Record<string, [string, string]> = { Meters: ["welcome.meters", "welcome.metersLower"], "Feet and inches": ["welcome.feet", "welcome.feetLower"], Millimeters: ["welcome.millimeters", "welcome.millimetersLower"] };
 const START_ABOUT: Record<string, string> = { "The Classic look: sky, ground and bold outlines": "welcome.aboutSimple", "Plain faces, line weights and soft shading where surfaces meet": "welcome.aboutArch", "Daylight, shadows and pictures on faces, ready to render": "welcome.aboutVis" };
 
+/** the words a start's units already have, by unit (centimetres and inches use the units menu's) */
+const UNITS_LABEL: Record<string, string | undefined> = { m: "Meters", mm: "Millimeters", ft: "Feet and inches" };
+const unitsWords = (s: Start, t: (id: string) => string, which: 0 | 1) => {
+  const label = START_UNITS[s.unitsLabel] ? s.unitsLabel : UNITS_LABEL[s.units];
+  return label ? t(START_UNITS[label][which]) : t(`units.${s.units}`);
+};
+
 /** a start's name and its units, in the language (the units in lower case, for use in a sentence) */
-export const startWords = (s: Start, t: (id: string) => string) => ({ name: t(START_NAME[s.name] ?? s.name), units: t(START_UNITS[s.unitsLabel]?.[1] ?? s.unitsLabel) });
+export const startWords = (s: Start, t: (id: string) => string) => ({ name: t(START_NAME[s.name] ?? s.name), units: unitsWords(s, t, 1) });
+
+/** A start in other units than its own (#518: centimetres, or Architectural in metres). "" keeps its own. */
+export function inUnits(s: Start, units: Units | ""): Start {
+  return !units || units === s.units ? s : { ...s, units, unitsLabel: "" };
+}
+
+const START_UNITS_KEY = "sketchcraft.startUnits";
+function savedStartUnits(): Units | "" {
+  try {
+    const v = localStorage.getItem(START_UNITS_KEY);
+    return UNIT_OPTIONS.some((u) => u.id === v) ? (v as Units) : "";
+  } catch {
+    return "";
+  }
+}
 
 export const STARTS: Start[] = [
   { id: "simple-m", name: "Simple", units: "m", unitsLabel: "Meters", about: "The Classic look: sky, ground and bold outlines", styles: CLASSIC_STYLE, look: "sky" },
@@ -103,6 +127,9 @@ const ago = (t: (id: string) => string, at: number, now = Date.now()) => {
 
 export function Welcome({
   recent,
+  copy,
+  onCopy,
+  onForgetCopy,
   onStart,
   onStarter,
   onExample,
@@ -112,6 +139,10 @@ export function Welcome({
   onClose,
 }: {
   recent: RecentFile[];
+  /** the browser's autosaved model from the last visit (#521), to offer back */
+  copy?: BrowserCopy | null;
+  onCopy?: (c: BrowserCopy) => void;
+  onForgetCopy?: () => void;
   onStart: (s: Start) => void;
   onStarter: (lines: string[]) => void;
   onExample: (name: string, data: ExampleData) => void;
@@ -122,6 +153,15 @@ export function Welcome({
 }) {
   const { t } = useLocale();
   const [atStart, setAtStart] = useState(() => welcomeAtStart(undefined, false));
+  // the units every start begins in, when the person picks some (kept for next time)
+  const [startUnits, setStartUnits] = useState<Units | "">(savedStartUnits);
+  const pickUnits = (u: Units | "") => {
+    setStartUnits(u);
+    try {
+      if (u) localStorage.setItem(START_UNITS_KEY, u);
+      else localStorage.removeItem(START_UNITS_KEY);
+    } catch {}
+  };
   return (
     <Sheet onClose={onClose} label={t("welcome.label")} className="welcome" width={980}>
       <nav className="welcome-nav">
@@ -157,14 +197,43 @@ export function Welcome({
             {t("cut.close")}
           </button>
         </div>
-        <div className="welcome-starts" role="list">
-          {STARTS.map((s) => (
-            <button key={s.id} className="welcome-start" role="listitem" onClick={() => onStart(s)} title={t("welcome.startTip").replace("{name}", () => String(t(START_NAME[s.name] ?? s.name))).replace("{units}", () => String(t(START_UNITS[s.unitsLabel]?.[1] ?? s.unitsLabel))).replace("{about}", () => String(t(START_ABOUT[s.about] ?? s.about)))} data-testid={`start-${s.id}`}>
-              <StartArt look={s.look} />
-              <b>{t(START_NAME[s.name] ?? s.name)}</b>
-              <span className="muted small">{t(START_UNITS[s.unitsLabel]?.[0] ?? s.unitsLabel)}</span>
+        {copy && (
+          <div className="welcome-copy" role="group" aria-label={t("autosave.found")}>
+            <div>
+              <b>{t("autosave.found")}</b>
+              <span className="muted small">{t("autosave.foundNote").replace("{when}", () => new Date(copy.at).toLocaleString())}</span>
+            </div>
+            <button className="btn small primary" onClick={() => onCopy?.(copy)} data-testid="restore-copy">
+              {t("autosave.restore")}
             </button>
-          ))}
+            <button className="btn small ghost" onClick={onForgetCopy}>
+              {t("autosave.forget")}
+            </button>
+          </div>
+        )}
+        <label className="welcome-units" title={t("welcome.unitsTip")}>
+          <span className="muted small">{t("welcome.units")}</span>
+          <select className="units-select" value={startUnits} onChange={(e) => pickUnits(e.target.value as Units | "")} data-testid="start-units">
+            <option value="">{t("welcome.unitsOwn")}</option>
+            {UNIT_OPTIONS.map((u) => (
+              <option key={u.id} value={u.id}>
+                {t(`units.${u.id}`)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="welcome-starts" role="list">
+          {/* with units picked, one card per look (the pairs only differed in units) */}
+          {STARTS.filter((s0, i) => !startUnits || STARTS.findIndex((o) => o.name === s0.name) === i).map((s0) => {
+            const s = inUnits(s0, startUnits);
+            return (
+              <button key={s.id} className="welcome-start" role="listitem" onClick={() => onStart(s)} title={t("welcome.startTip").replace("{name}", () => String(t(START_NAME[s.name] ?? s.name))).replace("{units}", () => String(unitsWords(s, t, 1))).replace("{about}", () => String(t(START_ABOUT[s.about] ?? s.about)))} data-testid={`start-${s.id}`}>
+                <StartArt look={s.look} />
+                <b>{t(START_NAME[s.name] ?? s.name)}</b>
+                <span className="muted small">{unitsWords(s, t, 0)}</span>
+              </button>
+            );
+          })}
         </div>
 
         <div className="welcome-row">

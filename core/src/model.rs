@@ -18,6 +18,13 @@ pub type Id = u32;
 pub const WELD: f64 = 1e-6;
 /// The smallest length a drawing command accepts (0.01 mm): anything shorter would draw a face with no area.
 pub const MIN_SIZE: f64 = 10.0 * WELD;
+
+/// True when a length measured as the difference of two coordinates is under `MIN_SIZE`. `10.0 * WELD` is
+/// 9.999999999999999e-6, and far from the origin `to - from` for a 0.01 mm shape can land a few ulps under that,
+/// so the comparison leaves 0.1 % of slack and a 0.01 mm rectangle or arc is accepted at every position.
+pub fn below_min_size(len: f64) -> bool {
+    len < MIN_SIZE * 0.999
+}
 /// How near an existing vertex a drawn line end must be to land on it (see `Model::heal_point`).
 pub const HEAL: f64 = 1e-4;
 const PLANAR: f64 = 1e-5;
@@ -499,6 +506,9 @@ pub struct Model {
     /// clips played in order for videos (turntables, walks, sun studies)
     #[serde(default, skip_serializing_if = "crate::timeline::Timeline::is_empty")]
     pub timeline: crate::timeline::Timeline,
+    /// keyframes on groups and components (see `anim`); never applied to the model itself, only to pictures of it
+    #[serde(default, skip_serializing_if = "crate::anim::Anim::is_empty")]
+    pub anim: crate::anim::Anim,
     #[serde(default)]
     pub annotations: Vec<Annotation>,
     /// Display units: "m", "cm", "mm", "ft" (feet and inches) or "in". Geometry is always meters.
@@ -528,6 +538,9 @@ pub struct Model {
     /// What the cut plan buys: sheet and board sizes, saw kerf, trim and prices per material (see `cutplan`)
     #[serde(default, skip_serializing_if = "crate::cutplan::CutStock::is_default")]
     pub cut_stock: crate::cutplan::CutStock,
+    /// Small texts plugins keep with the model (their settings), by plugin id (see `Command::PluginData`)
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub plugin_data: BTreeMap<String, String>,
     /// Drawing sheets (page records), by id. What is on them is in `sheet_items`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub sheets: BTreeMap<Id, crate::drafting::Sheet>,
@@ -659,6 +672,9 @@ pub(crate) struct Lookup {
     faces: Option<FaceCells>,
     /// set when a face was cut (edges and faces moved): this Lookup no longer matches the model
     pub(crate) stale: bool,
+    /// faces are made exactly as given: their winding kept (a flat face facing down stays facing down) and never cut
+    /// into or out of a coplanar face beside them (for a command building a whole shell, see `polygons`' `exact`)
+    pub(crate) exact: bool,
 }
 
 /// Faces by the cells their bounding boxes touch, so a new face is compared with the faces near it, not every face.
@@ -790,6 +806,11 @@ impl Lookup {
     /// A Lookup that also finds faces by place (see `faces_near`), for a command that adds many faces.
     pub(crate) fn with_faces() -> Self {
         Lookup { faces: Some(FaceCells::default()), ..Default::default() }
+    }
+
+    /// `with_faces`, and with `exact` faces are made exactly as given (see the field).
+    pub(crate) fn with_faces_exact(exact: bool) -> Self {
+        Lookup { exact, ..Self::with_faces() }
     }
 
     /// The faces whose boxes touch the box `lo`..`hi`, in id order (None when this Lookup doesn't index faces).
@@ -1168,6 +1189,7 @@ impl Model {
         let group = self.active_group;
         // the faces worth comparing with: those near this one when the caller keeps a face index, else all
         let (lo, hi) = pts.iter().fold((pts[0], pts[0]), |(lo, hi), p| (lo.min(*p), hi.max(*p)));
+        let exact = look.as_deref().is_some_and(|l| l.exact);
         let near: Option<Vec<Id>> = look.as_deref_mut().and_then(|l| l.faces_near(self, lo, hi));
         let candidates = || -> Box<dyn Iterator<Item = (&Id, &Face)> + '_> {
             match &near {
@@ -1191,7 +1213,7 @@ impl Model {
         let mut hole_in = None;
         let mut split = None;
         for (k, (&id, f)) in candidates().enumerate() {
-            if f.group != group {
+            if f.group != group || exact {
                 continue;
             }
             if k % 64 == 0 {
@@ -1253,7 +1275,7 @@ impl Model {
                 inner_holes.extend(around);
                 self.cut_from(pid, &lp)?;
             }
-        } else if n.z < -0.999 {
+        } else if n.z < -0.999 && !exact {
             // ground-like faces face up
             lp.reverse();
         }
@@ -3630,6 +3652,7 @@ impl Model {
             + self.photo_edges.len() * 16
             + self.photo_guides.len() * 12
             + jsz(&self.timeline)
+            + jsz(&self.anim)
             + self.classes.values().map(|c| jl(c) + 30).sum::<usize>()
             + self.sections.iter().map(|s| 280 + jl(&s.name)).sum::<usize>()
             + self.environment.as_ref().map_or(0, |e| jl(e) + 20)

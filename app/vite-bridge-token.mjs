@@ -91,7 +91,7 @@ export function devCsp(port, bridgePort) {
     "img-src 'self' data: blob:",
     "media-src 'self' data: blob:",
     "font-src 'self' data:",
-    `connect-src 'self' ws://127.0.0.1:${port} ws://localhost:${port} http://127.0.0.1:${bridgePort}`,
+    `connect-src 'self' ws://127.0.0.1:${port} ws://localhost:${port} http://127.0.0.1:${bridgePort} ipc: http://ipc.localhost`,
     "worker-src 'self' blob:",
     "object-src 'none'",
     "base-uri 'self'",

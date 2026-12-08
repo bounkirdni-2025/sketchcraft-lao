@@ -28,13 +28,13 @@ export async function pickOpen(): Promise<string | null> {
   return typeof r === "string" ? r : null;
 }
 
-export async function pickSave(defaultName: string, ext: string, label: string): Promise<string | null> {
+export async function pickSave(defaultName: string, ext: string, label: string, also: { ext: string; label: string }[] = []): Promise<string | null> {
   // the /try page: the engine writes into its own downloads folder and the browser downloads the file (engine.ts)
   if (inWasm) return `/downloads/${defaultName.split("/").pop() || `model.${ext}`}`;
   if (!inTauri) return nonEmpty(await ask("Save to which path?", defaultName, `The full path on this computer, ending in .${ext}.`));
   // Android: the picker answers with a content:// URI the engine cannot write; stage the file and copy it there (androidsave.ts)
   if (onMobileApp) return pickSaveAndroid(defaultName, ext, label, (o) => save(o));
-  const r = await save({ defaultPath: defaultName, filters: [{ name: label, extensions: [ext] }] });
+  const r = await save({ defaultPath: defaultName, filters: [{ name: label, extensions: [ext] }, ...also.map((a) => ({ name: a.label, extensions: [a.ext] }))] });
   return r ?? null;
 }
 
@@ -65,6 +65,13 @@ export function rememberFile(path: string | null) {
 
 /** Where Blender is (#397): its program, or the folder it's in. The native dialog picks one or the other, so the
  *  render window offers both; in a browser the path is typed. */
+/** A folder to put several files in (the frames of a video). */
+export async function pickFolder(title: string): Promise<string | null> {
+  if (!inTauri) return nonEmpty(await ask(title, "", "The full path of a folder on this computer."));
+  const r = await open({ multiple: false, directory: true, title });
+  return typeof r === "string" ? r : null;
+}
+
 export async function pickBlender(kind: "file" | "folder"): Promise<string | null> {
   if (!inTauri) return nonEmpty(await ask("Where is Blender?", "", "The full path of blender.exe (or Blender.app, or the blender program), or of the folder it's in."));
   const r = await open({ multiple: false, directory: kind === "folder", title: kind === "folder" ? "The folder Blender is in" : "Blender (blender.exe)" });

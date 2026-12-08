@@ -4,13 +4,16 @@
 //! [`commands::Engine`], so the desktop app, scripts, the CLI and AI agents
 //! all drive exactly the same thing.
 
+pub mod anim;
 pub mod anchors;
 pub mod bigfix;
 pub mod clock;
 pub mod par;
 pub mod text;
 pub mod animate;
+pub mod animrender;
 pub mod flipbook;
+pub mod plantrace;
 pub mod backups;
 pub mod assets;
 pub mod builders;
@@ -88,6 +91,7 @@ pub mod cnc;
 pub mod cutplan;
 pub mod joinery;
 pub mod plugins;
+pub mod quantities;
 pub mod plugnet;
 pub mod policy;
 pub mod section;

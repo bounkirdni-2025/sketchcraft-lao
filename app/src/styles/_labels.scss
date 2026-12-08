@@ -64,6 +64,24 @@
     color: $white;
     pointer-events: none;
   }
+
+  /* what's being typed for this length (#512): shown where you're looking, with a caret */
+  &.live.typed span::after {
+    content: "";
+    display: inline-block;
+    width: 1px;
+    height: 1em;
+    margin-left: 2px;
+    vertical-align: -0.15em;
+    background: currentColor;
+    animation: typed-caret 1s steps(1) infinite;
+  }
+}
+
+@keyframes typed-caret {
+  50% {
+    opacity: 0;
+  }
 }
 
 .units-select {

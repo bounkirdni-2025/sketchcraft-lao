@@ -105,6 +105,16 @@ export class WasmEngine {
     return reply;
   }
 
+  /** The model as a .sketchcraft file's text, for the tab's own autosave (#521): saved to a scratch file in the
+   *  engine's memory (not Downloads, so nothing is downloaded), read and removed. null when it couldn't be saved. */
+  async snapshot(): Promise<string | null> {
+    const path = `${HOME}/Documents/.autosave.sketchcraft`;
+    const r = this.raw({ cmd: { cmd: "save", path }, as: "ui", plugin: null });
+    const data = r.ok ? this.fs.read(path) : null;
+    this.fs.remove(path);
+    return data ? this.dec.decode(data) : null;
+  }
+
   /** what the view draws */
   scene(): unknown {
     try {

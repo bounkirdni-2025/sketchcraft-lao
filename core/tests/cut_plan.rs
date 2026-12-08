@@ -447,3 +447,23 @@ fn many_odd_parts_never_overlap_or_leave_the_stock() {
         assert!((0.0..100.0).contains(&w), "{w}");
     }
 }
+
+#[test]
+fn sheet_only_materials_have_no_negative_board_feet_and_unpriced_ones_are_flagged() {
+    // #356: plywood (sheets only) showed "-0.00" board ft; an unpriced material counted 0 in the Total, unsaid
+    let mut e = Engine::new();
+    cabinet(&mut e);
+    run(&mut e, json!({"cmd": "cut_stock", "kerf": 0.003, "materials": {"Birch ply": {"sheet_price": 60.0}, "Hardboard": {"sheet_price": 18.5}}}));
+    let plan = run(&mut e, json!({"cmd": "cut_plan"}));
+    let rows = plan["cost"]["by_material"].as_array().unwrap();
+    let row = |m: &str| rows.iter().find(|r| r["material"] == m).unwrap_or_else(|| panic!("{m} in {plan}"));
+    for m in ["Birch ply", "Hardboard"] {
+        assert_eq!(row(m)["boards"], 0, "{m}");
+        let bf = row(m)["board_feet"].as_f64().unwrap();
+        assert!(bf == 0.0 && bf.is_sign_positive(), "{m}: {bf}");
+        assert_eq!(row(m)["priced"], true, "{m}");
+    }
+    // Maple has boards and no price: it is the one the Total leaves out
+    assert!(row("Maple")["boards"].as_u64().unwrap() > 0);
+    assert_eq!(row("Maple")["priced"], false);
+}

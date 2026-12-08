@@ -47,10 +47,36 @@ concurrency:
 # (docs/SIGNING.md). Those are repository settings only the owner can turn on.
 
 jobs:
+  # Did CI already pass on main for this exact commit? A tag is cut from main after main's own CI, which ran every
+  # check (browser suites included) on the same commit; running them all a third time made a release take hours
+  # whenever a flaky suite failed. Anything else (no such run, the API not answering) runs every check, as before.
+  main-ci:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    outputs:
+      green: ${{ steps.look.outputs.green }}
+    steps:
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          n=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${GITHUB_SHA}&event=push&branch=main&status=success&per_page=1" --jq .total_count 2>/dev/null || echo 0)
+          if [ "${n:-0}" -gt 0 ] 2>/dev/null; then
+            echo "CI passed on main for ${GITHUB_SHA}: the long checks aren't run again"
+            echo "green=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "no green main CI run for ${GITHUB_SHA}: running every check"
+            echo "green=false" >> "$GITHUB_OUTPUT"
+          fi
+
   checks:
+    needs: main-ci
     permissions:
       contents: read
     uses: ./.github/workflows/ci.yml
+    with:
+      already_green: ${{ needs.main-ci.outputs.green == 'true' }}
 
   # A release is a v* tag on a commit that's on main, and it names the app's own version.
   guard:
@@ -86,7 +112,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
       - run: npm ci --ignore-scripts
@@ -155,7 +181,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@263313d2989f864a2b8613f97277288638e7d8f8 # rust 1.99.1 (its version branch)
         with:
           targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
       # Only for the Tauri CLI; no install scripts run.
@@ -352,7 +378,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
       # Only the Tauri CLI, at an exact version, from its own tiny lockfile (sha512 for every file):

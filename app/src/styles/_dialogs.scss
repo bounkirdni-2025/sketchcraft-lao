@@ -288,3 +288,42 @@
     color: inherit;
   }
 }
+
+/* Settings (#519): one row per setting, the control at the right at a readable width */
+.settings-dialog {
+  max-height: min(86vh, 760px);
+  overflow-y: auto;
+
+  .section-title {
+    margin-top: 16px;
+  }
+
+  .field {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 6px 0;
+
+    > select {
+      width: 220px;
+    }
+
+    > input[type="color"] {
+      width: 64px;
+      height: 26px;
+      padding: 0 2px;
+    }
+  }
+
+  .settings-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 8px 0 4px;
+  }
+
+  p.muted {
+    margin: 2px 0 6px;
+  }
+}

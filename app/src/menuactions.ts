@@ -12,6 +12,8 @@ export interface MenuAction {
   run: () => void;
   /** false: shown greyed out */
   enabled: boolean;
+  /** why it is greyed out, as a tooltip */
+  why?: string;
   /** a ticked check item or the chosen radio item */
   checked?: boolean;
   /** not shown at all (Check for updates, outside the desktop app) */
@@ -108,8 +110,23 @@ export interface MenuCtx {
   /** Tools › Solid Tools: run `op` on the two solids picked, or start picking them */
   solid: (op: string) => void;
   setLanguage: (l: string) => void;
+  /** the Key menu (#412): keying what is picked at the playhead */
+  anim: {
+    /** the Animate workspace is up */
+    on: boolean;
+    /** the Animate workspace is offered (the Animation timeline plugin is on, or the model has keys) */
+    available: boolean;
+    autoKey: boolean;
+    key: (kind: "all" | "translate" | "rotate" | "scale") => void;
+    toggleAuto: () => void;
+    deleteKeys: () => void;
+    copyKeys: () => void;
+    pasteKeys: () => void;
+    canPaste: boolean;
+    tangent: (i: "auto" | "linear" | "stepped" | "flat") => void;
+  };
   // dialogs and links
-  open: Record<"restore" | "render" | "renderBlender" | "sheets" | "layout" | "timeline" | "location" | "text3d" | "liveLink" | "projection" | "positionTexture" | "uvEditor" | "newPaintTexture" | "photocraft" | "textureCraft" | "fixModel" | "checkModel" | "printCheck" | "loft" | "deform" | "cutPlan" | "roundCorner" | "simplify" | "dado" | "rabbet" | "tenon" | "makeFaces" | "railing" | "profileSweep" | "flatten" | "thicken" | "plugins" | "themes" | "keys" | "keyEditor" | "spaceMouse" | "mouseSettings" | "palette" | "learn" | "about" | "customize" | "welcome", () => void>;
+  open: Record<"graphEditor" | "dopeSheet" | "displaySettings" | "restore" | "render" | "renderBlender" | "sheets" | "layout" | "timeline" | "location" | "text3d" | "liveLink" | "projection" | "positionTexture" | "uvEditor" | "newPaintTexture" | "photocraft" | "textureCraft" | "fixModel" | "checkModel" | "printCheck" | "loft" | "deform" | "cutPlan" | "roundCorner" | "simplify" | "dado" | "rabbet" | "tenon" | "makeFaces" | "railing" | "profileSweep" | "flatten" | "thicken" | "plugins" | "themes" | "settings" | "keys" | "keyEditor" | "spaceMouse" | "mouseSettings" | "palette" | "learn" | "about" | "customize" | "welcome", () => void>;
   checkForUpdates: () => void;
   openLink: (which: "issues" | "plugins") => void;
 }
@@ -175,7 +192,7 @@ export function buildMenuActions(c: MenuCtx): Record<string, MenuAction> {
   add("edit.resetaxes", c.edit.resetAxes, model);
 
   // View
-  for (const w of WORKSPACES) add(`ws.${w.id}`, () => c.workspaceTo(w.id), true, c.workspace === w.id);
+  for (const w of WORKSPACES) add(`ws.${w.id}`, () => c.workspaceTo(w.id), w.id !== "animate" || c.anim.available, c.workspace === w.id);
   for (const f of FACE_STYLES) add(`view.face.${f}`, () => c.setStyles({ face: f }), model, (s.face ?? "textured") === f);
   for (const b of BACKGROUNDS) add(`view.bg.${b}`, () => c.setStyles({ background: b }), model, (s.background ?? "default") === b);
   add("view.shadows", () => c.toggleStyle("shadows"), model, !!s.shadows);
@@ -203,6 +220,7 @@ export function buildMenuActions(c: MenuCtx): Record<string, MenuAction> {
   add("view.mouse", c.open.mouseSettings);
   add("view.customize", c.open.customize);
   add("win.themes", c.open.themes);
+  add("win.settings", c.open.settings);
   for (const l of LANGUAGES) add(`lang.${l}`, () => c.setLanguage(l), true, c.language === l);
 
   // Camera
@@ -272,8 +290,23 @@ export function buildMenuActions(c: MenuCtx): Record<string, MenuAction> {
   add("win.library", () => c.showTab("library"), c.leftTabs.includes("library"));
   add("win.views", () => c.showTab("views"), c.leftTabs.includes("views"));
   add("win.info", c.showRightPanel);
+  add("win.graph", c.open.graphEditor);
+  add("win.dopesheet", c.open.dopeSheet);
+  add("win.display", c.open.displaySettings);
   add("win.keyeditor", c.open.keyEditor);
   add("win.spacemouse", c.open.spaceMouse);
+
+  // Key (the Animate workspace)
+  const picked = sel.groups + sel.instances > 0;
+  const k = c.anim;
+  for (const [id, kind] of [["key.set", "all"], ["key.translate", "translate"], ["key.rotate", "rotate"], ["key.scale", "scale"]] as const) add(id, () => k.key(kind), picked);
+  add("key.auto", k.toggleAuto, true, k.autoKey);
+  add("key.delete", k.deleteKeys, picked);
+  add("key.copy", k.copyKeys, picked);
+  add("key.paste", k.pasteKeys, k.canPaste);
+  for (const i of ["auto", "linear", "stepped", "flat"] as const) add(`key.tan.${i}`, () => k.tangent(i), picked);
+  add("key.bake", () => {}, false);
+  out["key.bake"].why = "Baking writes the poses into the model itself, which this version of the engine can't do yet.";
 
   // Help
   add("help.learn", c.open.learn);

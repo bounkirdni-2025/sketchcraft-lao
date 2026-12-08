@@ -109,6 +109,33 @@ export const MAX_PLUGIN_FILE = 25 << 20;
 export type Point3 = [number, number, number];
 const COORD_MAX = 1e9;
 
+/** The most things one `ctx.select` may name, all kinds together. */
+export const MAX_SELECTED = 200_000;
+
+/**
+ * What a plugin asks to have selected (`ctx.select({ faces, edges, groups, instances })`): arrays of ids, each a whole
+ * number from 0 up, no repeats, at most MAX_SELECTED in all. A kind that is missing, or not a list, is empty; anything in
+ * a list that is not an id is dropped. The window only sets which things are highlighted: it changes nothing in the model.
+ */
+export function cleanSelection(s: unknown): { faces: number[]; edges: number[]; groups: number[]; instances: number[] } {
+  const out = { faces: [] as number[], edges: [] as number[], groups: [] as number[], instances: [] as number[] };
+  if (!s || typeof s !== "object" || Array.isArray(s)) return out;
+  let left = MAX_SELECTED;
+  for (const kind of ["faces", "edges", "groups", "instances"] as const) {
+    const list = (s as Record<string, unknown>)[kind];
+    if (!Array.isArray(list)) continue;
+    const seen = new Set<number>();
+    for (const id of list) {
+      if (left <= 0) break;
+      if (typeof id !== "number" || !Number.isSafeInteger(id) || id < 0 || seen.has(id)) continue;
+      seen.add(id);
+      out[kind].push(id);
+      left--;
+    }
+  }
+  return out;
+}
+
 /** One point: exactly three finite numbers, clamped to the model's range. Anything else is dropped (null). */
 export function cleanPoint(p: unknown): Point3 | null {
   if (!Array.isArray(p) || p.length !== 3) return null;

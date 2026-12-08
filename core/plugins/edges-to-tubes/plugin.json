@@ -1,0 +1,20 @@
+{
+  "name": "Edges to tubes",
+  "version": "1.0.0",
+  "requires": "0.3.17",
+  "author": "SketchCraft",
+  "description": "Turn selected edges, arcs and curves into solid round or square tubes: pipes, handrails, wires, cables and frames. Mitred corners or separate pieces, open, capped or rounded ends, grouped, one Undo.",
+  "commands": [
+    {
+      "id": "edges-to-tubes",
+      "label": "Edges to tubes…",
+      "hint": "Select edges or curves, then make a tube along each run",
+      "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#6b6f7d\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 17V9l8-4 8 4\"/><path d=\"M2.5 18.5l3-3M18.5 7.5l3 3\" stroke-width=\"2.6\"/></svg>"
+    },
+    {
+      "id": "edges-to-tubes-sample",
+      "label": "Edges to tubes: sample rail",
+      "hint": "Draw a corner run, an arc and a stair rail path to try Edges to tubes on"
+    }
+  ]
+}

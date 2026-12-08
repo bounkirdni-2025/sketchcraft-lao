@@ -112,19 +112,32 @@ export function PluginBanner({ plugin, form }: { plugin: Plugin; form?: boolean 
  * return) gets a leading quote, so opening the file in a spreadsheet can't run it;
  * real numbers are left as they are.
  */
-export const csvCell = (v: string | number) => {
-  let s = String(v ?? "");
+export const guardCell = (v: string | number) => {
+  const s = String(v ?? "");
   const number = typeof v === "number" && Number.isFinite(v);
-  if (!number && /^[=+\-@\t\r]/.test(s) && !/^[-+]?\d+(\.\d+)?([eE][-+]?\d+)?$/.test(s)) s = `'${s}`;
+  return !number && /^[=+\-@\t\r]/.test(s) && !/^[-+]?\d+(\.\d+)?([eE][-+]?\d+)?$/.test(s) ? `'${s}` : s;
+};
+
+export const csvCell = (v: string | number) => {
+  const s = guardCell(v);
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
+
+/**
+ * A result table as a CSV file's text: a header row, quoted cells, and a UTF-8 byte order mark first, so Excel reads
+ * "m²", "×" and "—" as they are instead of as Windows-1252 garbage (other programs skip the mark).
+ */
+export const tableCsv = (t: { columns: (string | number)[]; rows: (string | number)[][] }) => "\uFEFF" + [t.columns, ...t.rows].map((r) => r.map(csvCell).join(",")).join("\n") + "\n";
+
+/** A result table as tab-separated text for the clipboard (Copy table), with the same formula guard as the CSV. */
+export const tableTsv = (t: { columns: (string | number)[]; rows: (string | number)[][] }) => [t.columns, ...t.rows].map((r) => r.map((c) => guardCell(c).replace(/[\t\r\n]+/g, " ")).join("\t")).join("\n");
 
 /** What a plugin showed: its text and table, to copy or save as CSV. */
 export function PluginResultDialog({ result, plugin, onClose, onToast, onCutPlan }: { result: PluginResult; plugin: Plugin; onClose: () => void; onToast: (t: string, bad?: boolean) => void; onCutPlan?: () => void }) {
   const [copied, setCopied] = useState(false);
   const { t: tr } = useLocale();
   const t = result.table;
-  const csv = t ? [t.columns, ...t.rows].map((r) => r.map(csvCell).join(",")).join("\n") + "\n" : "";
+  const csv = t ? tableCsv(t) : "";
   const save = async () => {
     const path = await pickSave(`${(result.title ?? plugin.name).replace(/[^\w -]+/g, "").trim() || "plugin"}.csv`, "csv", "CSV");
     if (!path) return;
@@ -168,7 +181,7 @@ export function PluginResultDialog({ result, plugin, onClose, onToast, onCutPlan
             <button
               className="btn small"
               onClick={() =>
-                navigator.clipboard.writeText([t.columns, ...t.rows].map((r) => r.join("\t")).join("\n")).then(
+                navigator.clipboard.writeText(tableTsv(t)).then(
                   () => setCopied(true),
                   () => onToast(tr("plugins.cantCopy"), true),
                 )

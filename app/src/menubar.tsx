@@ -305,7 +305,7 @@ function MenuList({ label, items, actions, plugins, done, focusFirst, top, sub, 
         }
         const a = actions[it.id];
         const name = it.text ?? (it.tool ? shortToolName(t(it.label ?? it.id)) : t(it.label ?? it.id));
-        const keys = keyText(it.id);
+        const keys = keyText(it.id) || it.hint;
         const role = it.kind === "check" ? "menuitemcheckbox" : it.kind === "radio" ? "menuitemradio" : "menuitem";
         return (
           <button
@@ -315,6 +315,7 @@ function MenuList({ label, items, actions, plugins, done, focusFirst, top, sub, 
             className="mi"
             data-action={it.id}
             disabled={!a || !a.enabled}
+            title={a?.enabled === false ? a.why : undefined}
             aria-checked={it.kind ? !!a?.checked : undefined}
             onPointerEnter={() => setOpenSub(null)}
             onClick={() => (a?.run(), done())}
