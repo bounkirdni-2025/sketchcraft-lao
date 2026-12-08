@@ -489,7 +489,8 @@ const SAME_KEYS = ["activeGroup", "editing", "editTransform", "axes", "doc", "la
 /** The scene after the engine said the drawing did not change (only the open group moved): the one held, with the small things the engine sent (#559). */
 function applySame(prev: Scene | undefined, d: Record<string, unknown>): Scene {
   if (!prev || prev.srev !== d.base) throw new Error("the scene this follows is not the one held");
-  const out: Record<string, unknown> = { ...(prev as unknown as Record<string, unknown>) };
+  // (the descriptors, not a spread: on a scene with instanced groups the lists and `rest` are not enumerable, and a spread would drop them)
+  const out = Object.defineProperties({}, Object.getOwnPropertyDescriptors(prev)) as Record<string, unknown>;
   for (const k of SAME_KEYS) {
     if (k in d) out[k] = d[k];
     else delete out[k];
