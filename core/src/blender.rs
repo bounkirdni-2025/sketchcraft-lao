@@ -328,7 +328,7 @@ pub fn start(s: Setup) -> Result<Job> {
         .stderr(Stdio::piped())
         .spawn()
         .with_context(|| format!("couldn't start Blender ({})", s.blender.display()))?;
-    let frames = s.animation.as_ref().map_or(0, |a| a.end - a.start + 1);
+    let frames = s.animation.as_ref().map_or(0, |a| a.end.saturating_sub(a.start).saturating_add(1));
     let progress = Arc::new(Mutex::new(Progress { samples: s.samples, frames, stage: "starting Blender".into(), ..Default::default() }));
     for out in [child.stdout.take().map(|o| Box::new(o) as Box<dyn std::io::Read + Send>), child.stderr.take().map(|o| Box::new(o) as Box<dyn std::io::Read + Send>)].into_iter().flatten() {
         let p = progress.clone();
@@ -451,6 +451,7 @@ impl Job {
                 Ok(None) => {}
                 Err(e) => self.ended = Some(Err(format!("couldn't follow Blender: {e}"))),
             }
+            self.clean_up_video();
         }
         self.ended.as_ref()
     }
@@ -460,6 +461,14 @@ impl Job {
         let _ = self.child.wait();
         if self.ended.is_none() {
             self.ended = Some(Err("stopped".into()));
+        }
+        self.clean_up_video();
+    }
+
+    /// A video render that has ended (the video is in the person's file by now, or it failed) has no use for its folder.
+    fn clean_up_video(&self) {
+        if self.video.is_some() && self.ended.is_some() {
+            let _ = std::fs::remove_dir_all(&self.dir);
         }
     }
 

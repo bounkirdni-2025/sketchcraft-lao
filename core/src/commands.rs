@@ -469,7 +469,33 @@ impl Engine {
         if self.batch.is_some() && !matches!(caller, Caller::Ui) {
             self.batch_origin = Some(label.clone());
         }
+        let mut v = v;
+        // a plugin keeps its notes under its own id, the one the app runs it as, whatever the command names
+        if cmd == "plugin_data" && matches!(caller, Caller::Plugin) {
+            let own = from.map(plugin_key).unwrap_or_default();
+            if own.is_empty() {
+                return json!({"ok": false, "error": "plugin_data needs to know which plugin is asking"});
+            }
+            match v.get("plugin").and_then(Value::as_str) {
+                Some(asked) if asked != own => return json!({"ok": false, "error": format!("a plugin can keep and read only its own data ({own})")}),
+                _ => {}
+            }
+            v["plugin"] = json!(own);
+        }
         let mut r = self.exec_value_inner(caller, v);
+        // picture names come from a file: an agent reads them as data
+        if matches!(caller, Caller::Mcp(_)) {
+            let names: Option<Vec<String>> = r.get("skipped_pictures").and_then(Value::as_array).map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect());
+            if let Some(names) = names {
+                r["skipped_pictures"] = crate::policy::untrusted_text(&names);
+            }
+        }
+        // what a plugin kept is its text, not the engine's: an agent reads it as data
+        if cmd == "plugin_data" && matches!(caller, Caller::Mcp(_)) {
+            if let Some(text) = r.get("value").and_then(Value::as_str).map(String::from) {
+                r["value"] = crate::policy::untrusted_text(&[text]);
+            }
+        }
         let (ul, rl) = (self.undo.len(), self.redo.len());
         match cmd.as_str() {
             "undo" | "redo" if r["ok"] == true => {
@@ -1572,4 +1598,18 @@ fn step_bytes(memo: &mut HashMap<(usize, usize, usize), usize>, s: &Step) -> usi
         Step::Patch(_) => s.approx_bytes(),
         Step::Stale { before, after } => sized(memo, before) + if std::sync::Arc::strong_count(after) == 1 { sized(memo, after) } else { 0 },
     }
+}
+
+/// A plugin's id as `plugin_data` keys it: its name in lowercase letters, digits and dashes, up to 40.
+fn plugin_key(name: &str) -> String {
+    let mut out = String::new();
+    for c in name.chars().flat_map(char::to_lowercase) {
+        if c.is_ascii_lowercase() || c.is_ascii_digit() {
+            out.push(c);
+        } else if !out.is_empty() && !out.ends_with('-') {
+            out.push('-');
+        }
+    }
+    out.truncate(40);
+    out.trim_end_matches('-').to_string()
 }

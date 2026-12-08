@@ -201,3 +201,29 @@ fn glb_carries_animation_tracks_as_nodes_that_turn_about_themselves() {
     assert_eq!(nodes[2]["translation"], json!([5.0, -0.5, 0.5]));
     std::fs::remove_dir_all(dir).ok();
 }
+
+/// Many animated objects over a long span: the samples of all of them together stay under a budget, so the file stays small.
+/// Hardening for 0.3.17.
+#[test]
+fn a_glb_of_many_animated_groups_over_a_long_span_stays_small() {
+    let dir = scratch("glb-many");
+    let mut e = Engine::new();
+    let g = cube(&mut e, "Box", [0.0, 0.0, 0.0], 1.0);
+    let r = run(&mut e, json!({"cmd":"array","ids":[g],"by":[2,0,0],"count":600}));
+    let mut ids: Vec<u64> = r["ids"].as_array().unwrap().iter().map(|v| v.as_u64().unwrap()).collect();
+    ids.push(g as u64);
+    run(&mut e, json!({"cmd":"anim_key","ids":ids,"time":0,"position":[0,0,0]}));
+    run(&mut e, json!({"cmd":"anim_key","ids":ids,"time":3600,"position":[0,5,0]}));
+    let path = dir.join("many.glb");
+    run(&mut e, json!({"cmd":"export_glb","path":path.to_string_lossy()}));
+    let size = std::fs::metadata(&path).unwrap().len();
+    assert!(size < 60_000_000, "{size} bytes");
+    let (js, bin) = glb(&path);
+    let anim = &js["animations"][0];
+    let time_acc = anim["samplers"][0]["input"].as_u64().unwrap() as usize;
+    let times = floats(&js, &bin, time_acc);
+    assert!(times.len() as usize * ids.len() <= sketchcraft::anim::MAX_GLB_SAMPLES + ids.len() * 2, "{} samples each", times.len());
+    // thinned, but still the whole span
+    assert!((times[times.len() - 1] - 3600.0).abs() < 1.0, "{:?}", times.last());
+    std::fs::remove_dir_all(dir).ok();
+}

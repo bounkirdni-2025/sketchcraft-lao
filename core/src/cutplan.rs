@@ -610,8 +610,11 @@ impl Plan {
 
     /// After the Total, the materials it leaves out because they have no price: " (no price: Pine)", or "" (#356).
     pub fn unpriced_note(&self) -> String {
-        let names: Vec<String> = self.by_material.iter().filter(|c| !c.priced).map(|c| Self::name_of(&c.material)).collect();
-        if names.is_empty() { String::new() } else { format!(" (no price: {})", names.join(", ")) }
+        let all: Vec<String> = self.by_material.iter().filter(|c| !c.priced).map(|c| Self::name_of(&c.material)).collect();
+        // a model with many unpriced materials, or one with a very long name, still makes a short line
+        let names: Vec<String> = all.iter().take(6).map(|n| if n.chars().count() > 30 { format!("{}...", n.chars().take(30).collect::<String>()) } else { n.clone() }).collect();
+        let more = if all.len() > 6 { format!(" and {} more", all.len() - 6) } else { String::new() };
+        if names.is_empty() { String::new() } else { format!(" (no price: {}{})", names.join(", "), more) }
     }
 
     /// Waste over everything bought, a percent: the stock's area (sheets) and length (boards) that is not a part.

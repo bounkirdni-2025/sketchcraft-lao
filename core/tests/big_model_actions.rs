@@ -132,3 +132,25 @@ fn a_big_models_change_is_written_a_moment_later_and_a_small_ones_at_once() {
     live.flush_deferred();
     std::fs::remove_dir_all(&dir).ok();
 }
+
+#[test]
+fn a_waiting_big_model_change_is_written_when_the_document_goes_away() {
+    let dir = scratch("exit");
+    let doc = dir.join("m.sketchcraft");
+    let mut e = sketchcraft::Engine::new();
+    e.model = sketchcraft::bigfix::by_name("flat-150k", 1).unwrap();
+    let n = e.model.faces.len();
+    std::fs::write(&doc, sketchcraft::format::to_vec(&e.model).unwrap()).unwrap();
+    // flushed on purpose (what the app's quit and the bridge's stop do)
+    let mut live = Live::open(doc.clone());
+    run(&mut live, json!({"cmd": "rect", "from": [-50, -50, 0], "to": [-48, -48, 0]}));
+    assert_eq!(faces_in_file(&doc), n, "not written yet");
+    live.flush_on_exit();
+    assert_eq!(faces_in_file(&doc), n + 1);
+    // and dropped with a change waiting
+    run(&mut live, json!({"cmd": "rect", "from": [-40, -40, 0], "to": [-38, -38, 0]}));
+    assert_eq!(faces_in_file(&doc), n + 1);
+    drop(live);
+    assert_eq!(faces_in_file(&doc), n + 2, "dropping the document writes the waiting change");
+    std::fs::remove_dir_all(&dir).ok();
+}

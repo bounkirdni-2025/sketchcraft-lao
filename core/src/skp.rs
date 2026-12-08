@@ -928,7 +928,18 @@ const MAX_SCENES: usize = 200;
 /// with no camera is left out; a name already taken gets a number. Returns how many came in.
 fn add_scenes(m: &mut Model, file: &SkpFile, at: DVec3) -> usize {
     let mut n = 0;
+    // what one scene's copy of the tag table weighs, worked out before any copy is made; scenes share a budget, so many
+    // scenes of many tags (or very long tag names) can't grow without bound: a scene past it keeps its camera and its tags
+    // are left as they are
+    let per_scene: usize = file.layers.values().map(|(tag, _)| tag.len() + 48).sum();
+    let mut spent = 0usize;
+    let started = crate::clock::Instant::now();
     for sc in file.scenes.iter().take(MAX_SCENES) {
+        // the command's own limit (an agent's), then this step's: scenes come in a few seconds or not at all
+        crate::deadline::poll();
+        if !person_file() && started.elapsed() > SCENES_MOST {
+            break;
+        }
         let Some(c) = sc.camera else { continue };
         let mut name: String = sc.name.chars().take(200).collect();
         if name.trim().is_empty() {
@@ -940,14 +951,25 @@ fn add_scenes(m: &mut Model, file: &SkpFile, at: DVec3) -> usize {
             name = format!("{base} ({k})");
             k += 1;
         }
-        let tags = sc.hidden_tags.as_ref().map(|hidden| {
-            file.layers.iter().map(|(id, (tag, _))| (tag.clone(), !hidden.contains(id))).collect::<BTreeMap<String, bool>>()
-        });
+        let tags = match &sc.hidden_tags {
+            Some(hidden) if spent + per_scene <= MAX_SCENE_TAG_BYTES => {
+                spent += per_scene;
+                // only the ids that are tags count, looked up in a set (a list of ids that match nothing costs a look each)
+                let hidden: HashSet<u32> = hidden.iter().copied().filter(|id| file.layers.contains_key(id)).collect();
+                Some(file.layers.iter().map(|(id, (tag, _))| (tag.clone(), !hidden.contains(id))).collect::<BTreeMap<String, bool>>())
+            }
+            _ => None,
+        };
         m.views.push(crate::model::View { name, eye: (at + c.eye * INCH).to_array(), target: (at + c.target * INCH).to_array(), fov: c.fov, photo: None, style: None, tags, hidden: None, section: None, only: None });
         n += 1;
     }
     n
 }
+
+/// All the scenes' copies of the tag table together may weigh this much (bytes of names and bookkeeping).
+const MAX_SCENE_TAG_BYTES: usize = 8 << 20;
+/// How long adding the scenes may take.
+const SCENES_MOST: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// The file's camera: the first CCamera after its class header (the model's own view; scenes keep theirs later).
 /// Its body is the eye, the target and the up direction (9 doubles, inches), two doubles, a perspective flag (a byte)
@@ -2789,5 +2811,57 @@ mod tests {
         let (_, pics, ..) = materials(&wild, true);
         // a size that is not a number falls back to a metre, the picture still comes
         assert_eq!((pics[&6].width, pics[&6].height), (39.37, 39.37));
+    }
+
+    fn scenes_file(tags: usize, name_len: usize, scenes: usize, hidden_ids: usize) -> SkpFile {
+        let mut f = SkpFile::default();
+        for t in 0..tags {
+            f.layers.insert(t as u32 + 1, (format!("{t:0>w$}", w = name_len), false));
+        }
+        let cam = SkpCamera { eye: DVec3::new(10.0, 10.0, 10.0), target: DVec3::ZERO, up: DVec3::Z, fov: 35.0, perspective: true };
+        for i in 0..scenes {
+            let hidden = (0..hidden_ids as u32).map(|k| 1_000_000 + k).chain([1, 2]).collect();
+            f.scenes.push(SkpScene { name: format!("s{i}"), camera: Some(cam), hidden_tags: Some(hidden) });
+        }
+        f
+    }
+
+    /// Many scenes of many tags with long names don't each copy the whole tag table: what the views hold stays bounded.
+    /// Hardening for 0.3.17.
+    #[test]
+    fn scenes_share_a_bounded_tag_budget() {
+        let f = scenes_file(1000, 8000, 200, 0);
+        let mut m = Model::default();
+        let t = std::time::Instant::now();
+        assert_eq!(add_scenes(&mut m, &f, DVec3::ZERO), 200);
+        assert!(t.elapsed().as_secs() < 5);
+        let held: usize = m.views.iter().filter_map(|v| v.tags.as_ref()).map(|t| t.keys().map(|k| k.len()).sum::<usize>()).sum();
+        assert!(held <= MAX_SCENE_TAG_BYTES, "{held}");
+        // a normal file keeps every scene's tags
+        let f = scenes_file(40, 12, 50, 3);
+        let mut m = Model::default();
+        add_scenes(&mut m, &f, DVec3::ZERO);
+        assert!(m.views.iter().all(|v| v.tags.as_ref().is_some_and(|t| t.len() == 40)));
+    }
+
+    /// Each scene looks its hidden ids up in a set: a long list of ids that match nothing is quick.
+    #[test]
+    fn long_hidden_lists_are_quick() {
+        let f = scenes_file(10_000, 8, 200, 400_000);
+        let mut m = Model::default();
+        let t = std::time::Instant::now();
+        add_scenes(&mut m, &f, DVec3::ZERO);
+        assert!(t.elapsed().as_secs() < 20, "{:?}", t.elapsed());
+    }
+
+    /// The command's own time limit is looked at while the scenes come in.
+    #[test]
+    fn scenes_stop_at_the_command_deadline() {
+        let f = scenes_file(10, 5, 20, 0);
+        let mut m = Model::default();
+        crate::deadline::adopt(Some(crate::clock::Instant::now()));
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| add_scenes(&mut m, &f, DVec3::ZERO)));
+        crate::deadline::adopt(None);
+        assert!(r.is_err(), "ran past the limit");
     }
 }
