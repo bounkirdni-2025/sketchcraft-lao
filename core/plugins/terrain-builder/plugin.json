@@ -1,0 +1,25 @@
+{
+  "name": "Terrain builder",
+  "version": "1.0.0",
+  "requires": "0.3.18",
+  "author": "SketchCraft",
+  "description": "A landscape in one command: rolling hills, mountains, a canyon, an island, dunes or a plateau (or a heightmap picture), smooth or in blocks, painted by height and slope, with water. Plus a ring of distant mountains for backdrops. Grouped, one Undo; no account or network.",
+  "commands": [
+    {
+      "id": "terrain",
+      "label": "Terrain builder…",
+      "hint": "Build hills, mountains, a canyon, an island or dunes, smooth or in blocks",
+      "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#6b6f7d\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M2 19l6-9 4 5 3-4 7 8z\"/><path d=\"M8 10l1.5 2.2M15 11l1.2 1.6\"/><circle cx=\"18\" cy=\"6\" r=\"2\"/></svg>"
+    },
+    {
+      "id": "terrain-backdrop",
+      "label": "Terrain builder: backdrop ring…",
+      "hint": "A ring of distant mountains round the model, for renders and concept art"
+    },
+    {
+      "id": "terrain-sample",
+      "label": "Terrain builder: sample valley",
+      "hint": "Build a mountain valley with a lake, to try it on"
+    }
+  ]
+}

@@ -9,7 +9,7 @@ Two plugins come with the app (Cut list and Map region). The rest are free
 downloads: **File › Plugins ▸ Get more plugins…** opens
 [trysketchcraft.com/plugins](https://trysketchcraft.com/plugins/) in your browser;
 download one, then **Manage plugins… › Install from file…**. Trace a GIF, Shelf unit,
-Stud wall, Copy along a path, Scatter, Cabinets, Quantities, Blueprint trace, Edges to tubes, Unfold to flat and Selection filters are downloads, described below. A downloaded plugin may come with a
+Stud wall, Copy along a path, Scatter, Terrain builder, Cabinets, Quantities, Blueprint trace, Edges to tubes, Unfold to flat and Selection filters are downloads, described below. A downloaded plugin may come with a
 sample file of its own (Trace a GIF has a dancing bird).
 
 ## The plugins
@@ -43,6 +43,15 @@ sample file of its own (Trace a GIF has a dancing bird).
   many didn't fit the spacing) before anything is built; there is a cap of 5000 in one go. They come out as instances of
   your components, in one group, and one Undo takes them all away. It works on flat faces and on terrain made from
   contours. **Scatter: sample hill** draws a hill, a tree and a painted path to try it on.
+- **Terrain builder** (a download): **File › Plugins › Terrain builder…** builds a landscape in one go: **Rolling hills**,
+  **Mountains**, a **Canyon**, an **Island**, **Dunes**, a **Plateau**, or **From a heightmap picture** (a greyscale picture,
+  asked for when you build: white is high, black is low, the top of the picture is the far side). Give a **size**, a
+  **height**, a **detail** and a **seed** (the same seed gives the same terrain). **Smooth** makes softened ground;
+  **Blocks** makes a voxel world of cubes. It is painted sand, grass, rock and snow by height and slope, with an optional
+  **water** sheet at the level you choose (with sand at its shore). **Terrain builder: backdrop ring…** puts a ring of
+  distant mountains round your model, sized to it, for renders and concept art. **Terrain builder: sample valley** builds a
+  mountain valley with a lake. Each is one group with a group per material, and one Undo takes it away; Scatter can plant
+  trees on it. No account and no network.
 - **Cabinets** (a download): **File › Plugins › Cabinet builder: new run…** builds kitchen and casework cabinets from a few
   numbers. Pick an edge along a wall first (the backs of the cabinets sit against it) or give a length, choose **Base**,
   **Wall** or **Tall**, and either a widest box (the run is cut evenly) or each box's width (`600, 900, 450`). Each box gets
