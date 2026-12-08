@@ -9,7 +9,7 @@ Two plugins come with the app (Cut list and Map region). The rest are free
 downloads: **File › Plugins ▸ Get more plugins…** opens
 [trysketchcraft.com/plugins](https://trysketchcraft.com/plugins/) in your browser;
 download one, then **Manage plugins… › Install from file…**. Trace a GIF, Shelf unit,
-Stud wall, Copy along a path, Scatter, Quantities, Blueprint trace, Edges to tubes, Unfold to flat and Selection filters are downloads, described below. A downloaded plugin may come with a
+Stud wall, Copy along a path, Scatter, Cabinets, Quantities, Blueprint trace, Edges to tubes, Unfold to flat and Selection filters are downloads, described below. A downloaded plugin may come with a
 sample file of its own (Trace a GIF has a dancing bird).
 
 ## The plugins
@@ -43,6 +43,17 @@ sample file of its own (Trace a GIF has a dancing bird).
   many didn't fit the spacing) before anything is built; there is a cap of 5000 in one go. They come out as instances of
   your components, in one group, and one Undo takes them all away. It works on flat faces and on terrain made from
   contours. **Scatter: sample hill** draws a hill, a tree and a painted path to try it on.
+- **Cabinets** (a download): **File › Plugins › Cabinet builder: new run…** builds kitchen and casework cabinets from a few
+  numbers. Pick an edge along a wall first (the backs of the cabinets sit against it) or give a length, choose **Base**,
+  **Wall** or **Tall**, and either a widest box (the run is cut evenly) or each box's width (`600, 900, 450`). Each box gets
+  doors (one or two by width), a drawer stack, open shelves, a sink base or a filler, all at once or box by box. A second form
+  sets the height, depth, toe kick, carcass and back thickness, face frame or frameless, the reveal between fronts, a front
+  colour, shelves and drawer heights, and, on base runs, a countertop with an overhang and end panels where the run stops.
+  A run is at most 24 boxes, and one Undo takes a build away. Every board is its own named solid group (Side, Bottom, Back,
+  Door, Drawer front, Shelf, Toe kick, Countertop…) inside a group for the cabinet, so **Cut list** reads them at once. A cabinet remembers its
+  numbers: pick the whole cabinet and **Cabinet builder: edit cabinet…** asks for new ones and rebuilds it where it
+  stood (its neighbours and the countertop stay as they are). **Cabinet builder: sample kitchen** builds a 3 m run with a
+  sink base, a drawer stack, a countertop and wall cabinets above it.
 - **Quantities** (a download): **File › Plugins › Quantities: report…** counts and measures what is in the model and lists it
   as a table. Choose what to measure (the selection, or the whole model) and how to group it: by **Tag**, **Material**,
   **Component** or **Top-level group**. Each row has a count (instances for components, objects otherwise), the face area, the

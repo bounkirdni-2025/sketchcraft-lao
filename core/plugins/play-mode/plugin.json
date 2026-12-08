@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "requires": "0.3.17",
   "author": "SketchCraft",
-  "description": "Walk your model as a game: first person with gravity, jumping, stairs and collision, and a fly toggle. Press Play (or the Play button on the tool bar), then W A S D and the mouse; Esc leaves. Animation keys play while you walk. Place spawn points and trigger volumes that show a message when you walk into them. Playing never edits your model.",
+  "description": "Walk your model as a game: first person with gravity, jumping, stairs and collision, and a fly toggle. Press Play (or the Play button on the tool bar), then W A S D and the mouse; Esc leaves. Animation keys play while you walk. Place spawn points and trigger volumes that show a message when you walk into them. Playing never edits your model. Play mode: sample block island builds a small island of cubes (a beach, trees, a tower and floating platforms) to try it on.",
   "commands": [
     {
       "id": "play",
@@ -25,6 +25,11 @@
       "id": "make-trigger",
       "label": "Make trigger from group…",
       "hint": "Turn the picked groups into trigger volumes with a message"
+    },
+    {
+      "id": "sample-island",
+      "label": "Play mode: sample block island",
+      "hint": "Build a small island of cubes with a tower to climb and platforms to jump, then press Play"
     }
   ]
 }
