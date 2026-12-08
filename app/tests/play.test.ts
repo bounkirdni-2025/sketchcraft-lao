@@ -333,7 +333,7 @@ function ctxFor(selection: { faces?: number[]; groups?: number[] }, answers: Rec
 describe("the plugin", () => {
   it("has Play with a toolbar icon and the game piece commands, and needs 0.3.17", () => {
     expect(manifest.name).toBe("Play mode");
-    expect(manifest.commands.map((c: { id: string }) => c.id)).toEqual(["play", "place-spawn", "add-trigger", "make-trigger"]);
+    expect(manifest.commands.map((c: { id: string }) => c.id)).toEqual(["play", "place-spawn", "add-trigger", "make-trigger", "sample-island"]);
     expect(manifest.requires).toBe("0.3.17");
     expect(String(manifest.commands[0].icon)).toContain("<svg");
   });
