@@ -20,7 +20,7 @@ the next time you open the Plugins menu, and in Shift+S.
 Only two plugins ship inside the app: **Cut list** and **Map region**. Every other plugin is a
 download: **File › Plugins ▸ Get more plugins…** (also in Manage plugins… and Shift+S) opens the
 library at <https://trysketchcraft.com/plugins/>, and **Manage plugins… › Install from file…** installs
-the `.zip` you downloaded. Trace a GIF, Shelf unit, Stud wall, Copy along a path, Animation timeline, Scatter, Play mode, Blueprint trace, Edges to tubes, Unfold to flat and Selection filters are downloads; their source stays in
+the `.zip` you downloaded. Trace a GIF, Shelf unit, Stud wall, Copy along a path, Animation timeline, Scatter, Quantities, Play mode, Blueprint trace, Edges to tubes, Unfold to flat and Selection filters are downloads; their source stays in
 `core/plugins/`, and the website zips it from there (everything in the folder at the top of the zip).
 
 ```json
@@ -248,8 +248,8 @@ still busy are skipped, so keep `move` quick. The
 
 `ctx.run` takes the same commands as the CLI and the MCP server: draw, push/pull,
 move, paint, group, place components and more (see the README's command
-reference). Changes a plugin makes can be undone like any other. Three read-only
-commands are handy for plugins:
+reference). Changes a plugin makes can be undone like any other. Four read-only
+commands (and a notebook, `plugin_data`) are handy for plugins:
 
 - `{"cmd": "parts", "ids": [...]}`: each group's or component's name, material
   and `size` as `[length, width, thickness]` in meters, measured along its own
@@ -258,6 +258,14 @@ commands are handy for plugins:
   which way it lies: `origin` (a corner of its box), `axes` (`u` along its
   length, `w` its width, `n` its thickness, in model space) and `extent` (how
   far it reaches along each). The part fills `origin + a·u + b·w + c·n`.
+- `{"cmd": "quantities", "ids": [...]}`: what the model holds, object by object (every group, component placement and
+  the loose geometry; hidden things left out; `ids` limits it to groups, which take what is inside them, and
+  placements). Each object has `area` (m², all its faces), `materials` (that area by material name, `""` for none),
+  `edge_length` (m), `tag`, `component`, `top` (the top-level group it sits in), `solid` and `volume` (m³, only for a
+  closed solid: otherwise `null`). The [Quantities](../core/plugins/quantities/main.js) plugin groups and prices them.
+- `{"cmd": "plugin_data", "plugin": "my-plugin", "value": "..."}`: a small text (at most 64 KB) the model keeps for
+  your plugin, saved with the file and undone with it; no `value` reads it, an empty one clears it. Use it for settings
+  that should travel with the model.
 - `{"cmd": "parts_layout", "ids": [...], "gap": 0.05}`: where each part would
   lie if the model were taken apart and laid flat on the ground: on its biggest
   face, length along red, longest first, parts of the same size and material

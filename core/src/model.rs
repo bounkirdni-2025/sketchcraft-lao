@@ -538,6 +538,9 @@ pub struct Model {
     /// What the cut plan buys: sheet and board sizes, saw kerf, trim and prices per material (see `cutplan`)
     #[serde(default, skip_serializing_if = "crate::cutplan::CutStock::is_default")]
     pub cut_stock: crate::cutplan::CutStock,
+    /// Small texts plugins keep with the model (their settings), by plugin id (see `Command::PluginData`)
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub plugin_data: BTreeMap<String, String>,
     /// Drawing sheets (page records), by id. What is on them is in `sheet_items`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub sheets: BTreeMap<Id, crate::drafting::Sheet>,

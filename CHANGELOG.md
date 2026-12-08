@@ -7,6 +7,13 @@ What changed in each SketchCraft release, newest first. The format follows
 ## [Unreleased]
 
 ### Added
+- **Quantities (a plugin download).** **Quantities: report…** measures the selection or the whole model and groups it by
+  tag, material, component or top-level group: a count, the face area, the volume of solids (a non-solid shows "—" and
+  "not solid", never a guess), the length of edges, and a cost from a unit price per row (per area, volume, length or
+  each). Copy the table or save it as CSV. The grouping and prices are kept in the model, so **Quantities: report again**
+  is one click, and **Quantities: sample room** builds a 4 × 5 m room to try it on. The plugin needs SketchCraft 0.3.17.
+  New engine commands `quantities` (read-only, the measuring) and `plugin_data` (a small text a plugin keeps in the model).
+  Saved CSV files from any plugin now start with a UTF-8 byte order mark, so Excel reads "m²" and "×" right. Refs #544.
 - **Render the animation as a video.** When a model has keys, the Render window has an **Image / Animation** switch.
   **Animation** adds **Frames … to …** (the Animate range to start with) at a frame rate, and keeps Size, Quality and
   Sun. **Render video…** asks where to save an .mp4, then draws every frame with the photoreal path tracer from the
