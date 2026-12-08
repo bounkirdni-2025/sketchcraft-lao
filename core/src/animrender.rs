@@ -123,8 +123,9 @@ pub fn start(p: Params) -> Result<VideoJob> {
         let job = VideoJob { state: state.clone(), stop: stop.clone(), dir: dir.clone(), started: crate::clock::Instant::now(), path: p.path.clone() };
         std::thread::Builder::new().name("anim-render".into()).spawn(move || {
             let result = work(&p, total, &dir, &state, &stop);
-            // a render that was stopped or failed leaves nothing behind (one that finished keeps its frames, which can be saved)
-            if !matches!(result, Ok(Some(_))) {
+            // a render that was stopped leaves nothing behind. One that finished, or failed for want of ffmpeg, keeps its frames,
+            // which can be saved as pictures (leftovers are swept after a day)
+            if matches!(result, Ok(None)) {
                 std::fs::remove_dir_all(dir.path()).ok();
             }
             let mut s = state.lock().unwrap_or_else(|e| e.into_inner());
