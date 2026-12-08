@@ -188,7 +188,8 @@ pub fn parse(d: &[u8], version: String) -> Result<SkpFile> {
             return Err(format!("the model and its pictures add up to more than the {} MB that are read", max_inflated >> 20));
         }
         // stop at the limit whatever the directory claims
-        let mut v = Vec::new();
+        // room for what the directory says (never past the limit), so reading doesn't double its way up
+        let mut v = Vec::with_capacity(f.size().min(limit) as usize);
         f.take(limit + 1).read_to_end(&mut v).map_err(|_| "it is damaged in the file".to_string())?;
         if v.len() as u64 > limit {
             return Err(too_big(v.len() as u64));

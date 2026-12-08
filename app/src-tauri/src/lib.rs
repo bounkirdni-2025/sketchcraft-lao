@@ -503,6 +503,11 @@ pub fn run() {
                     app.manage(HandoffGuard(l));
                 }
             }
+            // video and Blender folders an earlier run left in the temp folder (a day old or more)
+            #[cfg(desktop)]
+            std::thread::spawn(|| {
+                sketchcraft::safety::sweep_render_leftovers();
+            });
             let mut live = Live::open(doc_for(app));
             // this is the person's window: it says what an agent changed while it was closed
             live.as_person_view();
@@ -529,6 +534,25 @@ pub fn run() {
                 }
             }
             let _ = app;
+            // a change of a big model still waiting for its write is written before the app goes
+            if matches!(event, tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit | tauri::RunEvent::WindowEvent { event: tauri::WindowEvent::CloseRequested { .. } | tauri::WindowEvent::Destroyed, .. }) {
+                if let Some(state) = app.try_state::<App>() {
+                    // wait a few seconds for a command still running, never forever
+                    for _ in 0..30 {
+                        match state.0.try_lock() {
+                            Ok(mut live) => {
+                                guarded(|| live.flush_on_exit(), |_| ());
+                                break;
+                            }
+                            Err(std::sync::TryLockError::Poisoned(p)) => {
+                                guarded(|| p.into_inner().flush_on_exit(), |_| ());
+                                break;
+                            }
+                            Err(std::sync::TryLockError::WouldBlock) => std::thread::sleep(std::time::Duration::from_millis(100)),
+                        }
+                    }
+                }
+            }
             // a helper program (ffmpeg, Python, a DWG converter) still running goes with the app
             if let tauri::RunEvent::Exit = event {
                 #[cfg(desktop)]

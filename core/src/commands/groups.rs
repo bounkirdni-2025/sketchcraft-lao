@@ -107,6 +107,13 @@ impl Engine {
                 };
                 let Some(def) = m.find_definition(&key) else { bail!("no component {key}") };
                 let list: Vec<_> = spots.iter().map(|s| (v3(s.at), s.up.map(v3), s.rotate, s.scale)).collect();
+                // the placed parts stay inside what the model can hold (a huge spot or size would put a corner far past it)
+                if let Some((lo, hi)) = m.definitions.get(&def).and_then(|d| d.model.bounds()) {
+                    let reach = lo.abs().max(hi.abs()).max_element();
+                    if list.iter().any(|(at, _, _, scale)| !at.abs().max_element().is_finite() || at.abs().max_element() + reach * scale * 2.0 > crate::model::MAX_COORD) {
+                        bail!("that would put a placed component past the largest size the model can hold, so it was not done");
+                    }
+                }
                 let ids = m.place_many(def, &list, center)?;
                 json!({"placed": ids.len(), "instances": ids})
             }

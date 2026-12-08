@@ -22,6 +22,9 @@ use crate::model::{Id, Model};
 /// Most keys one channel holds, and most animated objects in a model.
 pub const MAX_KEYS: usize = 5000;
 pub const MAX_TRACKS: usize = 5000;
+
+/// The most samples a glTF export writes, all animated objects together (each is about 40 bytes).
+pub const MAX_GLB_SAMPLES: usize = 1_000_000;
 /// Most frames one animation export renders.
 pub const MAX_EXPORT_FRAMES: usize = 720;
 /// Longest the animation runs: one hour.
@@ -536,8 +539,12 @@ pub fn glb_plan(m: &Model) -> Option<GlbPlan> {
     }
     let fps = m.anim.fps.max(1.0);
     let (rs, re) = m.anim.range();
-    let n = (((re - rs) * fps).ceil() as usize + 1).clamp(2, 9000);
-    let times: Vec<f32> = (0..n).map(|k| (k as f64 / fps) as f32).collect();
+    let wanted = (((re - rs) * fps).ceil() as usize + 1).clamp(2, 9000);
+    // all the objects' samples together stay under a budget (a file of many animated objects, each over a long span, would
+    // otherwise write hundreds of megabytes): past it the samples are spread further apart over the same span
+    let n = wanted.min((MAX_GLB_SAMPLES / animated.len()).max(2));
+    let step = if n < wanted { (re - rs) / (n - 1) as f64 } else { 1.0 / fps };
+    let times: Vec<f32> = (0..n).map(|k| (k as f64 * step) as f32).collect();
     let pivot_of = |id: Id| -> DVec3 { if m.groups.contains_key(&id) { centre(m, &members(m, id).corners) } else { m.instances[&id].transform.w_axis.truncate() } };
     let pivots: std::collections::BTreeMap<Id, DVec3> = animated.iter().map(|&id| (id, pivot_of(id))).collect();
     // axes: model (x, y, z) is glTF (x, z, -y)
@@ -564,7 +571,7 @@ pub fn glb_plan(m: &Model) -> Option<GlbPlan> {
         let mut samples = Vec::with_capacity(n);
         let mut last: Option<[f32; 4]> = None;
         for k in 0..n {
-            let (pos, rot, scale, visible) = values_at(tr, rs + k as f64 / fps);
+            let (pos, rot, scale, visible) = values_at(tr, rs + k as f64 * step);
             let r = DMat3::from_euler(EulerRot::ZYX, rot[2].to_radians(), rot[1].to_radians(), rot[0].to_radians());
             let rg = c * r * c.transpose();
             let mut q = glam::DQuat::from_mat3(&rg).normalize();

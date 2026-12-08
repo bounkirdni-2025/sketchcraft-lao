@@ -70,7 +70,8 @@ pub fn frame_count(start: usize, end: usize) -> Result<usize> {
     if end < start {
         bail!("the last frame ({end}) comes before the first ({start})");
     }
-    let n = end - start + 1;
+    // the range can come from a file, so it may be as wide as a number goes
+    let n = (end - start).saturating_add(1);
     if n > MAX_FRAMES {
         bail!("that's {n} frames; the most is {MAX_FRAMES} (shorten the range or lower the frame rate)");
     }
@@ -122,6 +123,11 @@ pub fn start(p: Params) -> Result<VideoJob> {
         let job = VideoJob { state: state.clone(), stop: stop.clone(), dir: dir.clone(), started: crate::clock::Instant::now(), path: p.path.clone() };
         std::thread::Builder::new().name("anim-render".into()).spawn(move || {
             let result = work(&p, total, &dir, &state, &stop);
+            // a render that was stopped leaves nothing behind. One that finished, or failed for want of ffmpeg, keeps its frames,
+            // which can be saved as pictures (leftovers are swept after a day)
+            if matches!(result, Ok(None)) {
+                std::fs::remove_dir_all(dir.path()).ok();
+            }
             let mut s = state.lock().unwrap_or_else(|e| e.into_inner());
             match result {
                 Ok(Some(saved)) => s.saved = Some(saved),
@@ -201,5 +207,20 @@ impl VideoJob {
             crate::safety::write_output_atomic(PathBuf::from(folder).join(format!("frame_{:05}.png", i + 1)), bytes)?;
         }
         Ok(done)
+    }
+}
+
+#[cfg(test)]
+mod frame_count_tests {
+    use super::*;
+
+    /// A frame range as wide as a number goes is refused, never counted as 0 or wrapped. Hardening for 0.3.17.
+    #[test]
+    fn a_huge_range_is_too_many_frames() {
+        assert!(frame_count(0, usize::MAX).unwrap_err().to_string().contains("frames"));
+        assert!(frame_count(0, usize::MAX - 1).is_err());
+        assert!(frame_count(1, usize::MAX).is_err());
+        assert_eq!(frame_count(5, 9).unwrap(), 5);
+        assert!(frame_count(9, 5).is_err());
     }
 }
