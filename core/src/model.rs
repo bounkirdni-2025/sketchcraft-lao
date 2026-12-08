@@ -821,8 +821,18 @@ impl Lookup {
         let count = (0..3).map(|i| (b[i] - a[i]).saturating_add(1)).fold(1i64, |x, y| x.saturating_mul(y));
         let mut out: Vec<Id> = cells.big.clone();
         if count > FaceCells::MAX_CELLS {
-            // a big new face may touch anything
-            out = m.faces.keys().copied().collect();
+            // a big new face: too many cells to visit one by one, so go through the cells that hold anything and keep
+            // those inside its box (the same faces as below; a whole-model list made every big face check them all,
+            // 6 ms each next to a 30,000-face terrain)
+            out.extend(
+                cells
+                    .cells
+                    .iter()
+                    .filter(|(k, _)| (0..3).all(|i| k[i] >= a[i] && k[i] <= b[i]))
+                    .flat_map(|(_, ids)| ids.iter().copied()),
+            );
+            out.sort_unstable();
+            out.dedup();
         } else {
             for x in a[0]..=b[0] {
                 for y in a[1]..=b[1] {

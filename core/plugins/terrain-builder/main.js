@@ -20,7 +20,9 @@ const BANDS = {
   snow: ["Terrain snow", [0.94, 0.95, 0.97]],
 };
 const WATER = ["Terrain water", [0.2, 0.45, 0.7]];
-const BATCH = 1500; // polygons a call
+/** polygons a call: starts here, halves when a call is slow and grows back when calls are quick, so every call stays
+ * well inside a plugin command's 10 s limit (big triangles, like the backdrop's, are slow to add) */
+const BATCH = { start: 250, min: 50, max: 3000, slowMs: 3000, quickMs: 800 };
 const MAX_HEIGHTMAP_SIDE = 257; // the heightmap is read at most this many samples a side
 
 // ---- noise -----------------------------------------------------------------------------------------------------------
@@ -216,40 +218,54 @@ function planBackdrop(o) {
   return out;
 }
 
-/** draw a plan: a group "name" with a group per band, each painted; then water; returns the group's id */
+/** draw a plan: a group "name" with a group per band, each painted; then water; returns the group's id. Groups opened
+ * here are always closed again, even when a command fails, so a failed run never leaves the person inside a group. */
 async function draw(ctx, name, bands, water, soft) {
+  let open = 0;
   const run = async (cmd) => {
     const r = await ctx.run(cmd);
     if (!r || r.ok === false) throw new Error((r && r.error) || cmd.cmd);
+    if (cmd.cmd === "begin_group") open++;
+    if (cmd.cmd === "end_group") open--;
     return r;
   };
-  const top = await run({ cmd: "begin_group", name });
-  const parts = Object.entries(bands).filter(([, list]) => list.length);
-  let done = 0;
-  const total = parts.reduce((s, [, l]) => s + l.length, 0) || 1;
-  for (const [key, list] of parts) {
-    const [mat, color] = BANDS[key];
-    const g = await run({ cmd: "begin_group", name: mat.replace("Terrain ", "") });
-    for (let i = 0; i < list.length; i += BATCH) {
-      await run({ cmd: "polygons", items: list.slice(i, i + BATCH), exact: true });
-      done += Math.min(BATCH, list.length - i);
-      ctx.progress && ctx.progress("Building the terrain…", done / total);
+  try {
+    const top = await run({ cmd: "begin_group", name });
+    const parts = Object.entries(bands).filter(([, list]) => list.length);
+    let done = 0, batch = BATCH.start;
+    const total = parts.reduce((s, [, l]) => s + l.length, 0) || 1;
+    for (const [key, list] of parts) {
+      const [mat, color] = BANDS[key];
+      const g = await run({ cmd: "begin_group", name: mat.replace("Terrain ", "") });
+      for (let i = 0; i < list.length; ) {
+        const items = list.slice(i, i + batch);
+        const t0 = Date.now();
+        const r = await run({ cmd: "polygons", items, exact: true });
+        const ms = Date.now() - t0;
+        batch = ms > BATCH.slowMs ? Math.max(BATCH.min, batch >> 1) : ms < BATCH.quickMs ? Math.min(BATCH.max, batch * 2) : batch;
+        // smooth ground: the triangles' seams are not edges anyone drew (softened a batch at a time: one call for a
+        // whole band can outlast a command's time limit)
+        if (soft && r.faces && r.faces.length) await run({ cmd: "soften", ids: r.faces });
+        i += items.length;
+        done += items.length;
+        ctx.progress && ctx.progress("Building the terrain…", done / total);
+      }
+      await run({ cmd: "end_group" });
+      await run({ cmd: "material", name: mat, color, roughness: 1, metalness: 0 });
+      await run({ cmd: "paint", ids: [g.group], material: mat });
+    }
+    if (water) {
+      const w = await run({ cmd: "begin_group", name: "Water" });
+      await run({ cmd: "polygons", items: water, exact: true });
+      await run({ cmd: "end_group" });
+      await run({ cmd: "material", name: WATER[0], color: WATER[1], roughness: 0.35, metalness: 0 });
+      await run({ cmd: "paint", ids: [w.group], material: WATER[0] });
     }
     await run({ cmd: "end_group" });
-    await run({ cmd: "material", name: mat, color, roughness: 1, metalness: 0 });
-    await run({ cmd: "paint", ids: [g.group], material: mat });
-    // smooth ground: the triangles' seams are not edges anyone drew
-    if (soft) await run({ cmd: "soften", ids: [g.group] });
+    return top.group;
+  } finally {
+    while (open-- > 0) await ctx.run({ cmd: "end_group" });
   }
-  if (water) {
-    const w = await run({ cmd: "begin_group", name: "Water" });
-    await run({ cmd: "polygons", items: water, exact: true });
-    await run({ cmd: "end_group" });
-    await run({ cmd: "material", name: WATER[0], color: WATER[1], roughness: 0.05, metalness: 0 });
-    await run({ cmd: "paint", ids: [w.group], material: WATER[0] });
-  }
-  await run({ cmd: "end_group" });
-  return top.group;
 }
 
 const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -278,7 +294,6 @@ sketchcraft.command("terrain", async (ctx) => {
     ok: "Build",
     fields: [
       { id: "shape", label: "Shape", type: "choice", options: SHAPES, section: "Shape" },
-      { id: "picture", label: "Heightmap picture", type: "file", accept: ["png", "jpg", "jpeg"], hint: "For \"From a heightmap picture\": white is high, black is low." },
       { id: "seed", label: "Seed", type: "number", value: 1, hint: "The same seed gives the same terrain; change it for another." },
       { id: "size", label: "Size", type: "length", value: 100, min: 2, max: 5000, section: "Size" },
       { id: "height", label: "Height", type: "length", value: 20, min: 0.1, max: 2000 },
@@ -293,8 +308,10 @@ sketchcraft.command("terrain", async (ctx) => {
   if (opts.style === "Blocks") opts.cells = Math.min(opts.cells, 96); // a block is a cell: keep blocks big enough to read
   try {
     if (a.shape === "From a heightmap picture") {
-      if (!a.picture) return ctx.toast("Pick the heightmap picture, or another shape.");
-      opts.heightmap = await readHeightmap(ctx, a.picture);
+      // asked only now, so the other shapes never show a file chooser
+      const pic = await ctx.pickFile({ accept: ["png", "jpg", "jpeg"], title: "Heightmap picture", text: "A greyscale picture: white is high, black is low. The top of the picture is the far side." });
+      if (!pic) return;
+      opts.heightmap = await readHeightmap(ctx, pic);
     }
     const p = planTerrain(opts);
     await draw(ctx, `Terrain: ${a.shape.toLowerCase()}${a.shape.startsWith("From") ? "" : `, seed ${opts.seed}`}`, p.bands, p.water, opts.style === "Smooth");

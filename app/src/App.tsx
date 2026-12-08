@@ -210,6 +210,8 @@ function SectionHeight({ api, units, tick }: { api: React.RefObject<ViewportApi 
 
 /** a command that takes longer than this shows the "Working…" sign */
 const BUSY_AFTER_MS = 300;
+/** The shortest gap between two refreshes of the model on screen while a plugin is working. */
+const PLUGIN_REFRESH_MS = 400;
 const SWATCHES: [number, number, number][] = [
   [0.95, 0.94, 0.91], [0.93, 0.86, 0.72], [0.96, 0.8, 0.7], [0.82, 0.88, 0.8], [0.78, 0.85, 0.93], [0.87, 0.82, 0.92],
   [0.98, 0.93, 0.62], [0.78, 0.78, 0.76], [0.72, 0.16, 0.18], [0.45, 0.28, 0.18], [0.42, 0.55, 0.66], [0.42, 0.6, 0.36],
@@ -557,15 +559,34 @@ function ModelingApp() {
   }, [refresh]);
 
   // what plugin code asks for (JavaScript or Ruby): the engine only lets it model
-  const pluginRefresh = useRef<{ timer: ReturnType<typeof setTimeout> | null; last: number }>({ timer: null, last: 0 });
+  // the model on screen follows a plugin's commands at most every PLUGIN_REFRESH_MS, and never more than half the
+  // time: a big model takes a while to bring on screen (its meshes too), and refreshing back to back would crowd out
+  // the plugin's own commands (a 30,000-face terrain went from 2 s to 55 s). A change asked for during a refresh gets
+  // one more after it, so the last of a run is always shown.
+  const pluginRefresh = useRef<{ timer: ReturnType<typeof setTimeout> | null; busy: boolean; again: boolean; last: number; took: number }>({ timer: null, busy: false, again: false, last: 0, took: 0 });
   const refreshSoon = useCallback(() => {
     const r = pluginRefresh.current;
+    if (r.busy) return void (r.again = true);
     if (r.timer != null) return;
-    r.timer = setTimeout(() => {
+    const gap = Math.max(PLUGIN_REFRESH_MS, r.took);
+    r.timer = setTimeout(async () => {
       r.timer = null;
-      r.last = Date.now();
-      void refresh();
-    }, Math.max(0, 400 - (Date.now() - r.last)));
+      r.busy = true;
+      const t0 = Date.now();
+      try {
+        await refresh();
+        // the new meshes are built when the next frame draws
+        await new Promise((done) => requestAnimationFrame(() => done(null)));
+      } finally {
+        r.busy = false;
+        r.last = Date.now();
+        r.took = r.last - t0;
+        if (r.again) {
+          r.again = false;
+          refreshSoon();
+        }
+      }
+    }, Math.max(0, gap - (Date.now() - r.last)));
   }, [refresh]);
   const runForPlugin = useCallback(
     async (cmd: Record<string, unknown>, plugin?: Plugin): Promise<Reply> => {

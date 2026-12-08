@@ -1,10 +1,10 @@
-// Terrain builder's plans (core/plugins/terrain): every shape stays inside its size and height, the same seed gives the
+// Terrain builder's plans (core/plugins/terrain-builder): every shape stays inside its size and height, the same seed gives the
 // same terrain, blocks are whole cells, water and the heightmap path work, and the backdrop ring rings the model.
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-const src = fs.readFileSync(path.resolve(__dirname, "../../core/plugins/terrain/main.js"), "utf8");
+const src = fs.readFileSync(path.resolve(__dirname, "../../core/plugins/terrain-builder/main.js"), "utf8");
 // the plugin's plain working-out functions, without the plugin API
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const { planTerrain, planBackdrop, SHAPES } = new Function("sketchcraft", `${src}\nreturn { planTerrain, planBackdrop, SHAPES };`)({ command: () => {} }) as any;
