@@ -195,3 +195,25 @@ fn a_plugin_reaches_only_its_own_data() {
     let r = e.exec_value_as(&Caller::Mcp(ws), json!({"cmd":"plugin_data","plugin":"plugin-a"}));
     assert_eq!(r["value"]["untrusted_text"][0], "secret", "{r}");
 }
+
+/// Two plugins whose names slug alike have separate data, and a long name's key is the id it installs under. Hardening for 0.3.17.
+#[test]
+fn plugin_data_is_keyed_by_the_plugin_id() {
+    use sketchcraft::policy::Caller;
+    let mut e = Engine::new();
+    let run_as = |e: &mut Engine, id: &str, v: Value| e.exec_value_as_from(&Caller::Plugin, v, Some(id));
+    // ids as the install gives them: the id is what the app sends, so "Wall  Tool" and "wall-tool" are one plugin
+    // and a long name cut at 40 characters is the same key the install used
+    let long = format!("{}-x", "a".repeat(39)); // 41 chars: cut to 39 a's with the dash dropped
+    assert_eq!(sketchcraft::plugins::slug(&format!("{} x", "a".repeat(39))), "a".repeat(39));
+    assert_eq!(sketchcraft::plugins::slug("Wall  Tool"), "wall-tool");
+    assert_eq!(run_as(&mut e, "wall-tool", json!({"cmd":"plugin_data","value":"one"}))["ok"], true);
+    assert_eq!(run_as(&mut e, "wall-tool-2", json!({"cmd":"plugin_data","value":"two"}))["ok"], true);
+    assert_eq!(run_as(&mut e, &long, json!({"cmd":"plugin_data","value":"three"}))["ok"], true);
+    assert_eq!(run_as(&mut e, "wall-tool", json!({"cmd":"plugin_data"}))["value"], "one");
+    assert_eq!(run_as(&mut e, "wall-tool-2", json!({"cmd":"plugin_data"}))["value"], "two");
+    assert_eq!(run_as(&mut e, &"a".repeat(39), json!({"cmd":"plugin_data"}))["value"], "three");
+    // an id and a name that slug the same are the same plugin; different ids never share
+    assert_eq!(run_as(&mut e, "Wall Tool", json!({"cmd":"plugin_data"}))["value"], "one");
+    assert!(run_as(&mut e, "wall-tools", json!({"cmd":"plugin_data"}))["value"].is_null());
+}

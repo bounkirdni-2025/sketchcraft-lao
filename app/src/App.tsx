@@ -569,7 +569,7 @@ function ModelingApp() {
   }, [refresh]);
   const runForPlugin = useCallback(
     async (cmd: Record<string, unknown>, plugin?: Plugin): Promise<Reply> => {
-      const r = await execPlugin(cmd, plugin?.name);
+      const r = await execPlugin(cmd, plugin?.id);
       if (!r.ok) {
         const said = cleanLabel(r.error, 300) || trRef.current("app.didntWork");
         say(plugin ? trRef.current("app.pluginSays").replace("{name}", () => String(cleanLabel(plugin.name, 40))).replace("{text}", () => String(said)) : said, true);

@@ -551,7 +551,7 @@ sketchcraft.command("cabinet-edit", async (ctx) => {
   const carrier = ((info && info.instances) || []).find((i) => i.name === `${SETTINGS} ${id}`);
   const got = carrier ? await ctx.run({ cmd: "set_attrs", id: carrier.id, attrs: {} }) : null;
   const at = (got && got.attrs) || {};
-  if (!got || !got.ok || !DEFAULTS[at.cab_kind] || !at.cab_front) return ctx.toast("That isn't a cabinet this plugin built. Pick the whole cabinet (the countertop and end panels are built again by a new run).");
+  if (!got || !got.ok || !Object.prototype.hasOwnProperty.call(DEFAULTS, at.cab_kind) || !at.cab_front) return ctx.toast("That isn't a cabinet this plugin built. Pick the whole cabinet (the countertop and end panels are built again by a new run).");
   const s = fromAttrs(at);
   const kind = s.kind;
   const d = DEFAULTS[kind];

@@ -86,7 +86,7 @@ export function findMarkers(scene: Pick<Scene, "groups" | "faces"> | null | unde
       continue;
     }
     const t = TRIGGER.exec(g.name);
-    if (t) out.triggers.push({ group: g.id, message: t[1].trim() || g.name, min: b.min, max: b.max });
+    if (t) out.triggers.push({ group: g.id, message: (t[1].trim() || g.name).slice(0, 200), min: b.min, max: b.max });
   }
   return out;
 }
