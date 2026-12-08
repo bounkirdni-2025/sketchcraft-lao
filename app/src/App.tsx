@@ -1514,6 +1514,10 @@ function ModelingApp() {
   const selCount = selIds(sel).length;
   // a picked model dimension is shown in Entity Info like a selection (#445); picking geometry lets go of it
   const dimPicked = usePickedDimension() != null && !!scene?.annotations.some((a) => a.kind === "dimension" && a.id === pickedDimension());
+  // picking a dimension shows its fields: the Channel Box's Attributes tab holds them
+  useEffect(() => {
+    if (dimPicked) setCbTab("attributes");
+  }, [dimPicked]);
   useEffect(() => {
     if (selCount > 0) pickDimension(null);
   }, [selCount]);
@@ -1803,6 +1807,8 @@ function ModelingApp() {
       attributes={
         selCount > 0 ? (
           modelPanelEl
+        ) : dimPicked ? (
+          <DimensionInfo scene={scene} run={run} />
         ) : (
           <>
             <p className="cb-empty-title cb-pad">{tr("cb.selectSomething")}</p>

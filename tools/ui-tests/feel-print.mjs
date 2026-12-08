@@ -94,6 +94,8 @@ await story('Entity Info: solid and its volume', async () => {
   await key('Space');
   await click([1, 0, 0.25]);
   await wait(300);
+  await p.getByTestId('cb-tab-attributes').click(); // Entity Info's solid / volume line is under the Channel Box's Attributes tab
+  await p.getByText(/Solid|Not solid|Open edges/i).first().waitFor({ timeout: 10000 }).catch(() => {}); // the engine answers the volume question a moment later
   const text = await p.locator('body').innerText();
   check(/Solid/i.test(text) && /1(\.0+)?\s*m³|1(\.0+)?\s*m3/.test(text), `selecting a closed group says it is a solid of 1 m³ (${(/Volume[^\n]*/.exec(text) ?? /Solid[^\n]*/.exec(text) ?? [''])[0]})`);
 });

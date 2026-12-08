@@ -83,7 +83,11 @@ try {
   check(r.ok === true, `File > Open of the site works (${JSON.stringify(r).slice(0, 80)})`);
   const want = await (async () => {
     await up();
-    return p.evaluate(async () => (await window.__sketchcraftLoadScene()).positions.length / 9);
+    // the page may ask before the engine has the opened site (the scene then has no triangle list yet): wait until it does
+    const tris = () => p.evaluate(async () => (await window.__sketchcraftLoadScene())?.positions?.length / 9).catch(() => NaN);
+    let n = await tris();
+    for (const t0 = Date.now(); !(n > 0) && Date.now() - t0 < 60_000; n = await tris()) await wait(300);
+    return n;
   })();
   check(want > 100_000, `the site holds ${want} triangles when every tree is expanded`);
 
