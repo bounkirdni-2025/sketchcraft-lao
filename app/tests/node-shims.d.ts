@@ -21,3 +21,17 @@ declare module "node:vm" {
 }
 declare const __dirname: string;
 declare const process: { env: Record<string, string | undefined> };
+declare module "node:child_process" {
+  interface ChildProcessWithoutNullStreams {
+    stdin: { write(s: string): boolean };
+    stdout: unknown;
+    kill(): boolean;
+  }
+  function spawn(cmd: string, args: string[], o: { stdio: string[] }): ChildProcessWithoutNullStreams;
+  export { spawn };
+  export type { ChildProcessWithoutNullStreams };
+}
+declare module "node:readline" {
+  const readline: { createInterface(o: { input: unknown }): { on(ev: "line", f: (l: string) => void): void } };
+  export default readline;
+}

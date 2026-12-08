@@ -7,6 +7,14 @@ What changed in each SketchCraft release, newest first. The format follows
 ## [Unreleased]
 
 ### Added
+- **Cabinets (a plugin download).** **Cabinet builder: new run…** splits a run along a wall (a picked edge, or a length) into
+  base, wall or tall boxes, evenly or by widths you list, each with doors, a drawer stack, open shelves, a sink base or a
+  filler; height, depth, toe kick, carcass and back thickness, face frame or frameless, the reveal and a front colour are
+  settings, and base runs can have a countertop with an overhang and end panels. Every board is its own named solid group, so
+  **Cut list** reads a kitchen straight away; a run is capped at 24 boxes and one Undo takes it away. **Cabinet builder: edit
+  cabinet…** reads a cabinet's numbers back from the cabinet and rebuilds it in place, and **Cabinet builder: sample
+  kitchen** builds a 3 m run with a sink base, a drawer stack, a countertop and wall cabinets. The plugin needs SketchCraft
+  0.3.17. Refs #543.
 - **Render the animation as a video.** When a model has keys, the Render window has an **Image / Animation** switch.
   **Animation** adds **Frames … to …** (the Animate range to start with) at a frame rate, and keeps Size, Quality and
   Sun. **Render video…** asks where to save an .mp4, then draws every frame with the photoreal path tracer from the
