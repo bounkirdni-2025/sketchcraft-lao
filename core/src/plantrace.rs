@@ -433,6 +433,33 @@ pub fn decode(bytes: &[u8]) -> Result<(Gray, bool)> {
     Ok((g, shrunk))
 }
 
+/// A heightmap picture as heights 0..1 (black to white), shrunk to at most `side` samples on its longer side, rows from the
+/// top: `{width, height, heights}` (the image_heights command, for Terrain builder).
+pub fn heights(data: &str, side: usize) -> Result<Value> {
+    use base64::Engine as _;
+    if !(2..=1025).contains(&side) {
+        bail!("size is the most samples a side, 2 to 1025");
+    }
+    let b64 = data.split_once(',').map_or(data, |(_, b)| b);
+    let bytes = base64::engine::general_purpose::STANDARD.decode(b64.trim()).map_err(|_| anyhow::anyhow!("data is the picture file's bytes, base64"))?;
+    let (g, _) = decode(&bytes)?;
+    let longest = g.w.max(g.h);
+    let (w, h, d) = if longest > side {
+        let f = side as f64 / longest as f64;
+        let (nw, nh) = (((g.w as f64 * f).round() as u32).max(2), ((g.h as f64 * f).round() as u32).max(2));
+        let src = image::GrayImage::from_raw(g.w as u32, g.h as u32, g.d).expect("size");
+        let r = image::imageops::resize(&src, nw, nh, image::imageops::FilterType::Triangle);
+        (nw as usize, nh as usize, r.into_raw())
+    } else {
+        (g.w, g.h, g.d)
+    };
+    if w < 2 || h < 2 {
+        bail!("a heightmap needs at least 2 x 2 pixels");
+    }
+    let heights: Vec<f64> = d.iter().map(|&v| (v as f64 / 255.0 * 1000.0).round() / 1000.0).collect();
+    Ok(json!({"width": w, "height": h, "heights": heights}))
+}
+
 /// A grey picture as PNG bytes.
 pub fn png_of(g: &Gray) -> Result<Vec<u8>> {
     use image::ImageEncoder;

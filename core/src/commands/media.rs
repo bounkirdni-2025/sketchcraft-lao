@@ -261,6 +261,7 @@ impl Engine {
                 json!({"width": width, "height": height, "frames": frames})
             }
             Command::TracePlan { data, scale, deskew } => crate::plantrace::run(&data, scale, deskew)?,
+            Command::ImageHeights { data, size } => crate::plantrace::heights(&data, size)?,
             Command::FlipbookExport { path, frames, hide, fps, opts } => {
                 let shown = self.shown_model();
                 json!({"path": path, "frames": crate::flipbook::export(&shown, &path, &frames, &hide, fps, &opts)?})

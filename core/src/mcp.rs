@@ -111,6 +111,7 @@ DRAFTING RECIPE (a dimensioned, hatched plan set): 1 inspect: sketchcraft_info, 
 - text_3d {rings:[[[x,y]..]..], at, right?, up?, depth?}: 3D text from outlines (holes = rings inside rings)
 - opacity {material, value 0-1}: see-through in the view (reference image boards)
 - gif_frames {data: the GIF file's bytes as base64}: read-only: an animated GIF's frames as {width, height, frames: [{data: PNG data: URL, delay_ms}]}; up to 120 frames, 4096 x 4096, pictures scaled to 800 px (Trace a GIF plugin)
+- image_heights {data: a heightmap picture (PNG or JPEG) as base64, size?=257}: read-only: grey as heights 0 (black) to 1 (white), shrunk to at most size samples a side, rows from the top: {width, height, heights} (Terrain builder plugin)
 - trace_plan {data: a floor-plan picture (PNG or JPEG) as base64, scale?: pixels per metre, deskew?=true}: read-only: without scale, the picture levelled and readied as {width, height, deskew_deg, image: PNG data: URL}; with scale, the plan traced as {walls, doors, passages, windows, stairs} in pixels, y down (Blueprint trace plugin). At most 36 million pixels
 - environment {kind: suburban|city|park|desert|waterfront|studio|none}: a ready-made setting around the model (locked group tagged Environment; studio = seamless backdrop + softbox lights, renders without sky/sun). pushpull also takes toward:[x,y,z]
 - sun {date?, time?, utc_offset?}: real sun azimuth/altitude at the model location

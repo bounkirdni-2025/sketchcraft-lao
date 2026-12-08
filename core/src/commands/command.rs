@@ -1764,6 +1764,14 @@ pub enum Command {
     /// 2400 px at most), the frame all later answers are measured in. With `scale` (pixels per metre of that picture) it is
     /// traced: `{walls, doors, passages, windows, stairs, ...}` in pixels, y down. `deskew: false` skips the levelling (for the
     /// picture the first call returned). At most 36 million pixels.
+    /// Read-only: a heightmap picture (PNG or JPEG, base64 or a data: URL) as heights, for Terrain builder: the picture
+    /// shrunk to at most `size` samples on its longer side (2 to 1025, default 257), grey from black 0 to white 1, rows from
+    /// the top. `{width, height, heights}`. At most 36 million pixels, as trace_plan.
+    ImageHeights {
+        data: String,
+        #[serde(default = "heightmap_side")]
+        size: usize,
+    },
     TracePlan {
         data: String,
         #[serde(default)]
@@ -2572,6 +2580,9 @@ fn anim_turntable() -> f64 {
 
 fn contour_spacing() -> f64 {
     1.0
+}
+fn heightmap_side() -> usize {
+    257
 }
 
 fn with_model() -> String {
