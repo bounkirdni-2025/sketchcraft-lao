@@ -105,11 +105,29 @@ function table(rows, prices, u, by, total) {
 
 // ---- what the model keeps -----------------------------------------------------------------------------------------
 
+/** Prices read back from the model: only [finite amount above 0, a known basis] pairs, in objects with no prototype so a row
+ * named `__proto__` or `constructor` is only a name. */
+function cleanPrices(raw) {
+  const out = Object.create(null);
+  if (!raw || typeof raw !== "object") return out;
+  for (const by of Object.keys(raw)) {
+    const rows = raw[by];
+    if (!rows || typeof rows !== "object") continue;
+    const kept = Object.create(null);
+    for (const name of Object.keys(rows)) {
+      const p = rows[name];
+      if (Array.isArray(p) && typeof p[0] === "number" && Number.isFinite(p[0]) && p[0] > 0 && BASES.includes(p[1])) kept[name] = [p[0], p[1]];
+    }
+    out[by] = kept;
+  }
+  return out;
+}
+
 async function loadSettings(ctx) {
   const r = await ctx.run({ cmd: "plugin_data", plugin: PLUGIN });
   try {
     const s = JSON.parse((r && r.value) || "{}");
-    return { by: BY_LABEL[s.by] ? s.by : "tag", prices: s.prices && typeof s.prices === "object" ? s.prices : {} };
+    return { by: BY_LABEL[s.by] ? s.by : "tag", prices: cleanPrices(s.prices) };
   } catch (e) {
     return { by: "tag", prices: {} };
   }
@@ -168,7 +186,7 @@ async function askPrices(ctx, rows, s, u) {
     fields,
   });
   if (!a) return null;
-  const next = { ...prices };
+  const next = Object.assign(Object.create(null), prices);
   shown.forEach((r, i) => {
     const price = parseFloat(a[`p${i}`]);
     const basis = labels[a[`b${i}`]] || "area";

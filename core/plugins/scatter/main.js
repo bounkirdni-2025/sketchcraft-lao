@@ -150,6 +150,9 @@ sketchcraft.command("scatter-sample", async (ctx) => {
 
 // ---- the working-out (plain functions, no engine) -----------------------------------------------------------------
 
+/** The most corners a face may have to be scattered on (ear clipping is slow past this). */
+const MAX_CORNERS = 400;
+
 /**
  * Where the copies go: { spots: [{ at, up, rotate, scale, comp }], asked, area, skipped } or { error }.
  * `faces` are the engine's faces with their outlines; `comps` is the list of components to choose among.
@@ -157,14 +160,17 @@ sketchcraft.command("scatter-sample", async (ctx) => {
 function planScatter(faces, comps, o, NONE) {
   const usable = [];
   let skipped = 0;
+  let tooBig = 0;
   for (const f of faces) {
     const n = f.normal || [0, 0, 1];
-    if (o.upOnly && n[2] < 0.05) skipped++;
+    if ((f.outer || []).length > MAX_CORNERS) tooBig++;
+    else if (o.upOnly && n[2] < 0.05) skipped++;
     else if (o.material !== NONE && f.material === o.material) skipped++;
     else if (o.tag !== NONE && f.tag === o.tag) skipped++;
     else usable.push(f);
   }
-  if (!usable.length) return { error: "Every face was skipped by those settings: nothing to scatter on." };
+  skipped += tooBig;
+  if (!usable.length) return { error: tooBig ? `Those faces have more than ${MAX_CORNERS} corners each, which is too many to scatter on. Split them into smaller faces first.` : "Every face was skipped by those settings: nothing to scatter on." };
   // the triangles of every usable face, with a running total of their areas to pick one by
   const tris = [];
   const cum = [];

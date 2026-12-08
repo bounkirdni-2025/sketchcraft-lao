@@ -146,6 +146,20 @@ describe.skipIf(!bin)("Quantities", () => {
     expect(again.out.shown!.title).toBe("Quantities by material");
   });
 
+  it("ignores prices in the model that are not real numbers, and names that are prototype keys", async () => {
+    await engine.run({ cmd: "new" });
+    const q = loadPlugin("quantities", engine);
+    await q.commands["quantities-sample"](q.ctx());
+    const bad = '{"v":1,"by":"tag","prices":{"tag":{"Structure":["abc","area"],"Walls":[null,"area"],"Windows":[1e999,"area"],"__proto__":[5,"area"],"constructor":[5,"area"]}}}';
+    await engine.run({ cmd: "plugin_data", plugin: "quantities", value: bad });
+    const again = loadPlugin("quantities", engine);
+    await again.commands["quantities-again"](again.ctx());
+    const shown = again.out.shown!;
+    expect(JSON.stringify(shown.table)).not.toMatch(/NaN|Infinity/);
+    expect(row(shown, "Structure")[5]).toBe("");
+    expect(row(shown, "Walls")[5]).toBe("");
+  });
+
   it("measures the selection only, and says so", async () => {
     const q = loadPlugin("quantities", engine);
     const info = await engine.run({ cmd: "info" });

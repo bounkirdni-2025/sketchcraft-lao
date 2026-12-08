@@ -1600,16 +1600,7 @@ fn step_bytes(memo: &mut HashMap<(usize, usize, usize), usize>, s: &Step) -> usi
     }
 }
 
-/// A plugin's id as `plugin_data` keys it: its name in lowercase letters, digits and dashes, up to 40.
+/// A plugin's id as `plugin_data` keys it: the same slug the install gives its folder.
 fn plugin_key(name: &str) -> String {
-    let mut out = String::new();
-    for c in name.chars().flat_map(char::to_lowercase) {
-        if c.is_ascii_lowercase() || c.is_ascii_digit() {
-            out.push(c);
-        } else if !out.is_empty() && !out.ends_with('-') {
-            out.push('-');
-        }
-    }
-    out.truncate(40);
-    out.trim_end_matches('-').to_string()
+    crate::plugins::slug(name)
 }

@@ -84,6 +84,38 @@ fn engine<'a>(state: &'a tauri::State<'_, App>) -> std::sync::MutexGuard<'a, Liv
 }
 
 /// Run `f`, turning a panic into an error reply instead of a crash.
+/// Set once the quit flush has been tried, so the four events a quit sends do it only once.
+static QUIT_FLUSHED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// True for the first caller only.
+fn first_quit_event(flag: &std::sync::atomic::AtomicBool) -> bool {
+    !flag.swap(true, std::sync::atomic::Ordering::SeqCst)
+}
+
+/// Run `f` on what the lock holds, waiting for a command still running at most `total` (never forever, and only once
+/// per quit, so the window is never held longer than that). False if it stayed busy.
+fn flush_when_free<T>(lock: &Mutex<T>, total: std::time::Duration, f: impl Fn(&mut T)) -> bool {
+    let start = std::time::Instant::now();
+    loop {
+        match lock.try_lock() {
+            Ok(mut v) => {
+                guarded(|| f(&mut v), |_| ());
+                return true;
+            }
+            Err(std::sync::TryLockError::Poisoned(p)) => {
+                guarded(|| f(&mut p.into_inner()), |_| ());
+                return true;
+            }
+            Err(std::sync::TryLockError::WouldBlock) => {
+                if start.elapsed() >= total {
+                    return false;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+        }
+    }
+}
+
 fn guarded<T>(f: impl FnOnce() -> T, fallback: impl FnOnce(String) -> T) -> T {
     match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
         Ok(v) => v,
@@ -392,6 +424,23 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_quit_flush_runs_once_and_never_waits_long() {
+        let flag = std::sync::atomic::AtomicBool::new(false);
+        assert!(first_quit_event(&flag));
+        assert!(!first_quit_event(&flag));
+        assert!(!first_quit_event(&flag));
+        // a free lock is flushed at once; a busy one is given up on after the wait, not held for it
+        let m = Mutex::new(0);
+        assert!(flush_when_free(&m, std::time::Duration::from_millis(200), |v| *v += 1));
+        assert_eq!(*m.lock().unwrap(), 1);
+        let held = m.lock().unwrap();
+        let t = std::time::Instant::now();
+        assert!(!flush_when_free(&m, std::time::Duration::from_millis(200), |v| *v += 1));
+        assert!(t.elapsed() < std::time::Duration::from_secs(2));
+        drop(held);
+    }
+
+    #[test]
     fn links_open_only_the_named_pages() {
         for k in ["repo", "license", "changelog", "issues"] {
             assert!(link_url(k).is_some_and(|u| u.starts_with("https://github.com/jasonsutter87/sketchcraft")), "{k}");
@@ -534,23 +583,13 @@ pub fn run() {
                 }
             }
             let _ = app;
-            // a change of a big model still waiting for its write is written before the app goes
-            if matches!(event, tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit | tauri::RunEvent::WindowEvent { event: tauri::WindowEvent::CloseRequested { .. } | tauri::WindowEvent::Destroyed, .. }) {
+            // a change of a big model still waiting for its write is written before the app goes: once per quit, on
+            // the first of the events a quit sends
+            if matches!(event, tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit | tauri::RunEvent::WindowEvent { event: tauri::WindowEvent::CloseRequested { .. } | tauri::WindowEvent::Destroyed, .. })
+                && first_quit_event(&QUIT_FLUSHED)
+            {
                 if let Some(state) = app.try_state::<App>() {
-                    // wait a few seconds for a command still running, never forever
-                    for _ in 0..30 {
-                        match state.0.try_lock() {
-                            Ok(mut live) => {
-                                guarded(|| live.flush_on_exit(), |_| ());
-                                break;
-                            }
-                            Err(std::sync::TryLockError::Poisoned(p)) => {
-                                guarded(|| p.into_inner().flush_on_exit(), |_| ());
-                                break;
-                            }
-                            Err(std::sync::TryLockError::WouldBlock) => std::thread::sleep(std::time::Duration::from_millis(100)),
-                        }
-                    }
+                    flush_when_free(&state.0, std::time::Duration::from_secs(3), |live| live.flush_on_exit());
                 }
             }
             // a helper program (ffmpeg, Python, a DWG converter) still running goes with the app

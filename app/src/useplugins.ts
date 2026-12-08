@@ -134,7 +134,7 @@ export function usePlugins({ sel, setSel, scene, tool, setTool, say, sayAs, runF
       ...sel.faces.map((id) => ({ id, name: "", kind: "face" })),
     ];
     // the script may read the model as it is now (faces, groups); one read serves every round
-    const model = modelForRuby(await execPlugin({ cmd: "faces", outlines: true }, plugin.name).catch(() => null), await execPlugin({ cmd: "info" }, plugin.name).catch(() => null));
+    const model = modelForRuby(await execPlugin({ cmd: "faces", outlines: true }, plugin.id).catch(() => null), await execPlugin({ cmd: "info" }, plugin.id).catch(() => null));
     for (let round = 0; round < 12; round++) {
       const r = await runRuby(plugin, { item, answers, selection, model });
       if (r.need) {
@@ -171,7 +171,7 @@ export function usePlugins({ sel, setSel, scene, tool, setTool, say, sayAs, runF
             break;
           }
           // Ruby's recorded commands are plugin commands too: same limits as JavaScript plugins
-          const res = await execPlugin(cmd, plugin.name);
+          const res = await execPlugin(cmd, plugin.id);
           if (!res.ok) {
             failed = `step ${i + 1} (${cleanLabel(cmd.cmd, 40)}): ${cleanLabel(res.error, 300)}`;
             break;
