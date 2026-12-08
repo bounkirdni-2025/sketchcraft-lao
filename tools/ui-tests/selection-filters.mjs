@@ -106,9 +106,12 @@ const settle = async (want) => {
 
 await p.goto(PAGE);
 try {
+  await X({ cmd: 'new' }); // the suites before this one leave their models in the shared document
   await reload();
   await run(/Selection filters: sample/);
-  await until(async () => (await info()).groups.length === 2);
+  // the sample is drawn step by step (a post, two boxes, flat faces, loose lines): wait for all of it, not the first part
+  const drawn = (e) => e.faces.length === 5 && e.groups.length === 2 && e.instances.length === 3 && e.edges.length >= 20;
+  await until(async () => drawn(await X({ cmd: 'entities' })), 30000);
   await reload();
   const E = await X({ cmd: 'entities' });
   const nF = E.faces.length, nE = E.edges.length, nG = E.groups.length, nI = E.instances.length;
