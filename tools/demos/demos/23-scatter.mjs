@@ -1,4 +1,5 @@
-import { installDownload, pageScene } from '../lib.mjs';
+import { kit } from '../plugindemo.mjs';
+import { installDownload } from '../lib.mjs';
 import { blank } from '../setups.mjs';
 
 // Scatter (a download: core/plugins/scatter, which needs SketchCraft 0.3.17 or later). Its sample command draws a hill
@@ -32,16 +33,8 @@ export default {
     await fit();
     await h.shot(1200);
 
-    await h.caption('Select the tree, then add the hill with Shift');
-    await page.keyboard.press('Space');
-    const s = await pageScene(page);
-    const t = s.instances[0].transform;
-    const [px, py] = await h.at([t[12] + 0.3, t[13] + 0.3, 1.5]);
-    await h.clickAt(px, py, { hold: 500, after: 700 });
-    const [hx, hy] = await h.at([0, 8, 0.9]);
-    await page.keyboard.down('Shift');
-    await h.clickAt(hx, hy, { hold: 500, after: 800 });
-    await page.keyboard.up('Shift');
+    await h.caption('Select the tree and the hill');
+    await kit(h).selectAll();
 
     await h.caption('File › Plugins › Scatter…');
     await menu(/^Scatter…/);
