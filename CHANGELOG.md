@@ -104,6 +104,55 @@ What changed in each SketchCraft release, newest first. The format follows
   placements of one component in one go, each with a point, an up direction, a turn and a size) and `faces` reports each
   face's tag; the plugin needs SketchCraft 0.3.17. Refs #485.
 
+### Fixed
+- **SketchUp 2021+ files come in more completely.** Tags (layers) are read, so faces, groups and components land on their
+  tags and hidden tags stay hidden; paint on a group or component placement goes onto the faces inside; objects SketchUp
+  hides come in hidden; and more material pictures are found. Scenes come in as saved views, each with its camera and
+  which tags it shows, and the model's own camera is read. Classic (2020 and older) files' scenes are not read yet.
+  Refs #555, #563.
+- **Opening a .skp puts its contents at the top level** instead of inside one group named after the file. Refs #564.
+- **Big SketchUp files you open yourself load.** A 172 MB file was refused because its model unpacked past a 256 MB
+  limit; a file you pick now gets up to 1.5 GB (2 GB in all, less in the browser) and up to 10 minutes, while files from
+  plugins, agents and the library keep the old limits. The message now says whether a file was missing a part, damaged
+  or too big. Refs #549.
+- **Big models stay responsive.** On a model over 30,000 faces, opening and closing a group no longer resends the whole
+  model, the file is written a moment after a change instead of during it, and a small **Working…** sign shows when
+  something takes longer than a moment. Undo, erase and tag changes on textured models are faster but still redraw the
+  view. Refs #559, #457.
+- **Zoom reaches what's under the pointer.** Wheel, pinch and the Zoom tool no longer stop short of a surface behind the
+  orbit point, and **Zoom Window** has a shortcut. The **Tags** panel shows with nothing selected. Refs #557, #556.
+- **Windows: clicks no longer stop working after a model loads.** The app's background check for changes could queue up
+  in front of every click; it no longer waits in line. Refs #551.
+- **From testers on /try:**
+  - The typed length shows in the Value box and on the line's length tag while you type. Refs #512.
+  - Selected edges are drawn wide and selected faces tinted more strongly, in every style. Refs #513.
+  - No black square at the origin after changing a line's width. Refs #514.
+  - Rotate snaps its points, draws a protractor and shows the angle. Refs #515.
+  - Lines no longer snap to points that are gone or leave the ground on an empty model. Refs #516.
+  - /try speaks the website's language. Refs #517.
+  - The start window has a Units picker (m, cm, mm, ft, in) for any template. Refs #518.
+  - **Window › Settings…** gathers language, units, theme, selection look, background, autosave and the editors. Refs #519.
+  - Drawing picks up an edge's direction: parallel to it, or carrying on past its end. Refs #520.
+  - Autosave: every 2 minutes in the browser, with Restore on the next visit; on the desktop, an optional timed save. Refs #521.
+- **Smaller fixes:**
+  - The Style panel's Preset list shows the preset in use. Refs #553.
+  - The Cut plan no longer shows "-0.00" board ft for sheet goods, and its Total names materials without a price. Refs #356.
+  - A 0.01 mm rectangle or arc is accepted wherever it is drawn. Refs #498.
+  - The "plugins moved" note shows only in the desktop app. Refs #509.
+  - Flipbook opens frame 1 after an import, every time. Refs #474.
+
+### Security
+- **Hardening for 0.3.17.**
+  - A pending save is written when the app quits or the window closes, waiting at most 3 seconds for a running command.
+  - Scenes imported from a SketchUp file share a bounded tag budget and respect the command time limit.
+  - Exporting an animation to glTF caps the total number of samples across all objects, and frame range counting no
+    longer overflows.
+  - Each plugin keeps and reads only its own data in the model, keyed by its id, and agents read it as text.
+  - Video and Blender temporary folders are removed when a render is stopped, and stale ones are cleared at startup.
+  - Copying a plugin's table guards cells that start like a formula, the same way saving a CSV does.
+  - Scatter skips faces with more than 400 corners, Quantities only keeps finite saved prices, and Play trigger messages
+    are cut to 200 characters.
+
 ## [0.3.16] - 2026-12-04
 
 Your language: the app speaks seven more languages (Bahasa Indonesia, Nederlands, ไทย, Tiếng Việt, 한국어, Polski and
