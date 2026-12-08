@@ -16,7 +16,7 @@ type Reply = Record<string, any>; // eslint-disable-line @typescript-eslint/no-e
 function startEngine() {
   const p: ChildProcessWithoutNullStreams = spawn(bin!, ["serve"], { stdio: ["pipe", "pipe", "inherit"] });
   const waiting: ((r: Reply) => void)[] = [];
-  readline.createInterface({ input: p.stdout }).on("line", (l) => waiting.shift()!(JSON.parse(l)));
+  readline.createInterface({ input: p.stdout }).on("line", (l: string) => waiting.shift()!(JSON.parse(l)));
   const run = (c: object) =>
     new Promise<Reply>((res) => {
       waiting.push(res);
