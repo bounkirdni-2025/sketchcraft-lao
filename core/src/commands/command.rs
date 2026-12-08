@@ -198,6 +198,23 @@ pub enum Command {
     Copy { group: Id, by: [f64; 3], #[serde(default)] name: Option<String> },
     /// Counts, bounds, groups, materials.
     Info,
+    /// Read-only: what is in the model, object by object, for the Quantities plugin: every group, component placement
+    /// and the loose geometry, with `area` (m², all faces), `materials` (area by material name, "" for none),
+    /// `edge_length` (m, soft edges left out), `solid` and `volume` (m³, only when `solid`: closed shells, never a guess),
+    /// `tag` (the innermost tagged owner around it), `component` (a placement's component name) and `top` (the top-level
+    /// group it sits in). `ids` (groups, which take what is in them, and placements) limit it; none: the whole model.
+    /// Hidden things are left out.
+    Quantities {
+        #[serde(default)]
+        ids: Vec<Id>,
+    },
+    /// A small text a plugin keeps in the model (its settings), by plugin id: saved with the file and undone with it.
+    /// With `value` it stores that (an empty text clears it, at most 64 KB); without, it reads. Replies `{ "value": ... }`.
+    PluginData {
+        plugin: String,
+        #[serde(default)]
+        value: Option<String>,
+    },
     /// Each part's true size (along its own faces, so a turned board reads
     /// right): `ids` (groups or components), or every leaf group and component.
     Parts {

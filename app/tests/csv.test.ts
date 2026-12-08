@@ -32,3 +32,12 @@ describe("csvCell (the plugin result table as CSV)", () => {
     expect(csvCell(null as unknown as string)).toBe("");
   });
 });
+
+describe("tableCsv (a result table saved as a file)", async () => {
+  const { tableCsv } = await import("../src/plugins");
+  it("has a header row, quotes cells with commas, keeps units in the header and starts with a byte order mark for Excel", () => {
+    const csv = tableCsv({ columns: ["Tag", "Area (m²)", "Notes"], rows: [["Walls, north", "96.88", ""], ["Rug", "3.00", 'say "hi"']] });
+    expect(csv.charCodeAt(0)).toBe(0xfeff);
+    expect(csv.slice(1)).toBe('Tag,Area (m²),Notes\n"Walls, north",96.88,\nRug,3.00,"say ""hi"""\n');
+  });
+});

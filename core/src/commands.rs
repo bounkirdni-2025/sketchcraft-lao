@@ -109,7 +109,7 @@ fn hex_rgb(s: &str) -> Result<[f32; 3]> {
 
 impl Command {
     pub fn mutates(&self) -> bool {
-        if let Command::FixModel { dry_run: true, .. } | Command::Decimate { dry_run: true, .. } = self {
+        if let Command::FixModel { dry_run: true, .. } | Command::Decimate { dry_run: true, .. } | Command::PluginData { value: None, .. } = self {
             return false;
         }
         !matches!(
@@ -144,6 +144,7 @@ impl Command {
                 | Command::Section { .. }
                 | Command::Info
                 | Command::Parts { .. }
+                | Command::Quantities { .. }
                 | Command::PartsLayout { .. }
                 | Command::CutPlan { .. }
                 | Command::ExportCutDiagrams { .. }
@@ -1393,7 +1394,7 @@ impl Engine {
             c @ (
                 Command::Guide { .. } | Command::Dimension { .. } | Command::DimensionEdit { .. } | Command::Text { .. } | Command::Units { .. } |
                 Command::ClearGuides { .. } | Command::ShowView { .. } | Command::SaveView { .. } |
-                Command::MatchPhoto { .. } | Command::DeleteView { .. } | Command::Parts { .. } | Command::PartsLayout { .. } | Command::LayOutParts { .. } |
+                Command::MatchPhoto { .. } | Command::DeleteView { .. } | Command::Parts { .. } | Command::Quantities { .. } | Command::PluginData { .. } | Command::PartsLayout { .. } | Command::LayOutParts { .. } |
                 Command::Info { .. } | Command::ProjectPhoto { .. } | Command::PhotoSolve { .. } |
                 Command::Finish { .. } | Command::Options { .. } | Command::Report { .. }
             ) => self.run_annotate(c),

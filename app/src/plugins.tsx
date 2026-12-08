@@ -119,12 +119,18 @@ export const csvCell = (v: string | number) => {
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 
+/**
+ * A result table as a CSV file's text: a header row, quoted cells, and a UTF-8 byte order mark first, so Excel reads
+ * "m²", "×" and "—" as they are instead of as Windows-1252 garbage (other programs skip the mark).
+ */
+export const tableCsv = (t: { columns: (string | number)[]; rows: (string | number)[][] }) => "\uFEFF" + [t.columns, ...t.rows].map((r) => r.map(csvCell).join(",")).join("\n") + "\n";
+
 /** What a plugin showed: its text and table, to copy or save as CSV. */
 export function PluginResultDialog({ result, plugin, onClose, onToast, onCutPlan }: { result: PluginResult; plugin: Plugin; onClose: () => void; onToast: (t: string, bad?: boolean) => void; onCutPlan?: () => void }) {
   const [copied, setCopied] = useState(false);
   const { t: tr } = useLocale();
   const t = result.table;
-  const csv = t ? [t.columns, ...t.rows].map((r) => r.map(csvCell).join(",")).join("\n") + "\n" : "";
+  const csv = t ? tableCsv(t) : "";
   const save = async () => {
     const path = await pickSave(`${(result.title ?? plugin.name).replace(/[^\w -]+/g, "").trim() || "plugin"}.csv`, "csv", "CSV");
     if (!path) return;

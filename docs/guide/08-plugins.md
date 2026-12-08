@@ -9,7 +9,7 @@ Two plugins come with the app (Cut list and Map region). The rest are free
 downloads: **File › Plugins ▸ Get more plugins…** opens
 [trysketchcraft.com/plugins](https://trysketchcraft.com/plugins/) in your browser;
 download one, then **Manage plugins… › Install from file…**. Trace a GIF, Shelf unit,
-Stud wall, Copy along a path, Scatter, Cabinets, Blueprint trace, Edges to tubes, Unfold to flat and Selection filters are downloads, described below. A downloaded plugin may come with a
+Stud wall, Copy along a path, Scatter, Cabinets, Quantities, Blueprint trace, Edges to tubes, Unfold to flat and Selection filters are downloads, described below. A downloaded plugin may come with a
 sample file of its own (Trace a GIF has a dancing bird).
 
 ## The plugins
@@ -54,6 +54,17 @@ sample file of its own (Trace a GIF has a dancing bird).
   numbers: pick the whole cabinet and **Cabinet builder: edit cabinet…** asks for new ones and rebuilds it where it
   stood (its neighbours and the countertop stay as they are). **Cabinet builder: sample kitchen** builds a 3 m run with a
   sink base, a drawer stack, a countertop and wall cabinets above it.
+- **Quantities** (a download): **File › Plugins › Quantities: report…** counts and measures what is in the model and lists it
+  as a table. Choose what to measure (the selection, or the whole model) and how to group it: by **Tag**, **Material**,
+  **Component** or **Top-level group**. Each row has a count (instances for components, objects otherwise), the face area, the
+  volume of its solids, the total length of its edges, and a cost from a unit price you type for the row: per area, per volume,
+  per length or each, picked row by row (the form lists the 24 biggest rows). Sizes are in m², m³ and m, or ft², ft³ and ft when the model's units are feet
+  or inches. A volume is only given for a closed solid; an open surface or a lone face shows **—** and "not solid" rather
+  than a wrong number. Area is every face of an object (a slab's top, bottom and edges count), so to get one surface, such as
+  the floor to tile, paint just that face and group by material. **Copy table** puts the table on the clipboard and **Save
+  CSV…** writes a file with a header row (units in it), quoted cells and a byte order mark so Excel reads it right. The grouping and prices are kept in the
+  model, so **Quantities: report again** shows the same table in one click. **Quantities: sample room** builds a 4 × 5 m room
+  (a slab, four walls, three windows, a rug) to try it on. Hidden things are left out.
 - **Edges to tubes** (a download): select edges, an arc or a curve (a stair rail path will do) and choose **File › Plugins ›
   Edges to tubes…** to get a solid tube along each run. Pick **Round** (a diameter, and how many sides around) or **Square**
   (a width and a height; the width lies level where the run is level). **Mitred (joined)** corners carry one tube through the

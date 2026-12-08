@@ -51,6 +51,7 @@ fn full_model() -> Engine {
     v["active_section"] = json!(99);
     v["cut_stock"] = json!({"kerf": 0.004, "materials": {"Birch ply": {"sheet_price": 52.5}}});
     v["axes"] = json!([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]);
+    v["plugin_data"] = json!({"quantities": "{\"by\":\"tag\"}"});
     // next_id stays above every id used
     v["next_id"] = json!(200);
     e.model = serde_json::from_value(v).expect("the patched model reads");

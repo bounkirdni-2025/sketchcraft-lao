@@ -59,6 +59,7 @@ const SUITES = [
   ['toolbar-rows', 'tools/ui-tests/toolbar-rows.mjs', 180],
   ['small-tools', 'tools/ui-tests/small-tools.mjs', 420],
   ['cut-plan', 'tools/ui-tests/cut-plan.mjs', 300],
+  ['quantities', 'tools/ui-tests/quantities.mjs', 300],
   ['cnc-joinery', 'tools/ui-tests/cnc-joinery.mjs', 300],
   ['tools', 'tools/ui-tests/tools.mjs', 900],
   ['feel-games', 'tools/ui-tests/feel-games.mjs', 300],
