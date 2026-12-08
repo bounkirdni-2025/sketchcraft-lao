@@ -6,6 +6,8 @@ What changed in each SketchCraft release, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.3.17] - 2026-12-07
+
 ### Added
 - **Cabinets (a plugin download).** **Cabinet builder: new run…** splits a run along a wall (a picked edge, or a length) into
   base, wall or tall boxes, evenly or by widths you list, each with doors, a drawer stack, open shelves, a sink base or a
@@ -1771,7 +1773,8 @@ The first build with installers (never published as a release).
   import and export, and PNG renders with dimensions and labels.
 - Installers for macOS, Windows and Linux, and the CLI for each.
 
-[Unreleased]: https://github.com/jasonsutter87/sketchcraft/compare/v0.3.16...HEAD
+[Unreleased]: https://github.com/jasonsutter87/sketchcraft/compare/v0.3.17...HEAD
+[0.3.17]: https://github.com/jasonsutter87/sketchcraft/compare/v0.3.16...v0.3.17
 [0.3.16]: https://github.com/jasonsutter87/sketchcraft/compare/v0.3.15...v0.3.16
 [0.3.15]: https://github.com/jasonsutter87/sketchcraft/compare/v0.3.14...v0.3.15
 [0.3.14]: https://github.com/jasonsutter87/sketchcraft/compare/v0.3.13...v0.3.14
