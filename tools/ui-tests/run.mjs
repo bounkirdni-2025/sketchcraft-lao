@@ -77,6 +77,7 @@ const SUITES = [
   ['channel-box', 'tools/ui-tests/channel-box.mjs', 300],
   ['zoom-and-tags', 'tools/ui-tests/zoom-and-tags.mjs', 300],
   ['scatter', 'tools/ui-tests/scatter.mjs', 300],
+  ['cabinets', 'tools/ui-tests/cabinets.mjs', 300],
   ['blueprint-trace', 'tools/ui-tests/blueprint-trace.mjs', 300],
   ['edges-to-tubes', 'tools/ui-tests/edges-to-tubes.mjs', 300],
   ['unfold-to-flat', 'tools/ui-tests/unfold-to-flat.mjs', 300],
