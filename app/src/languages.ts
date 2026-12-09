@@ -13,6 +13,7 @@ import dutch from "./locale-nl";
 import thai from "./locale-th";
 import vietnamese from "./locale-vi";
 import korean from "./locale-ko";
+import lao from "./locale-lo";
 import polish from "./locale-pl";
 import turkish from "./locale-tr";
 
@@ -33,6 +34,7 @@ export const LANGUAGE_TABLE = {
   th: { name: "ไทย", tag: "th", catalog: thai as Catalog },
   vi: { name: "Tiếng Việt", tag: "vi", catalog: vietnamese as Catalog },
   ko: { name: "한국어", tag: "ko", catalog: korean as Catalog },
+  lo: { name: "ລາວ", tag: "lo", catalog: lao as Catalog },
   pl: { name: "Polski", tag: "pl", catalog: polish as Catalog },
   tr: { name: "Türkçe", tag: "tr", catalog: turkish as Catalog },
 } as const;

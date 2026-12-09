@@ -84,3 +84,8 @@
   font-family: var(--font), "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", "Noto Sans CJK KR", "Nanum Gothic";
   word-break: keep-all;
 }
+:root:lang(lo) {
+  font-family: var(--font), "Noto Sans Lao", "Noto Sans Lao UI", "Phetsarath OT", "Lao Sangam MN", "Lao MN", "Leelawadee UI";
+  line-break: auto;
+  overflow-wrap: break-word;
+}
