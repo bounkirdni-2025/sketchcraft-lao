@@ -2628,7 +2628,7 @@ export default {
   "entity.cutsTip": "壁 (または任意の面) に置くとそこに穴を開けます。壁が厚い場合は貫通します",
   "entity.cuts": "配置した場所に開口を作る",
   "entity.tagPlaceholder": "タグ (例: 樹木)",
-  "entity.set": "設定",
+  "entity.newTag": "新しいタグ…",
   "entity.dim.title": "寸法",
   "entity.dim.offset": "オフセット",
   "entity.dim.gap": "寸法補助線の間隔",

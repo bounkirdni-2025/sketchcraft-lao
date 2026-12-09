@@ -13,6 +13,7 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { exec, type Reply, type Scene } from "./engine";
+import { TagSelect } from "./tagselect";
 import { useLocale } from "./locale";
 import type { Sel } from "./selection";
 import type { ViewportApi } from "./Viewport";
@@ -275,7 +276,6 @@ export function ChannelBox({ scene, sel, run, api, animate, onToast, onGraph, on
   const matColor = matName ? scene.materials.find((m) => m.name === matName)?.color : null;
   const css = (c: number[]) => `rgb(${c.map((x) => Math.round(Math.max(0, Math.min(1, x)) * 255)).join(",")})`;
   const tags = objs.map((o) => o.tag ?? "");
-  const tag = tags.every((x) => x === tags[0]) ? tags[0] : null;
   const sizeBox = whole;
   const locks = objs.filter((o) => o.kind === "group");
   const kinds = new Set(objs.map((o) => o.kind));
@@ -360,11 +360,7 @@ export function ChannelBox({ scene, sel, run, api, animate, onToast, onGraph, on
           <div className="cb-attr">
             <label>{t("cb.tag")}</label>
             <div className="cb-val">
-              <select className="cb-in" data-testid="cb-tag" aria-label={t("cb.tag")} value={tag ?? "__mixed"} onChange={(e) => e.target.value !== "__mixed" && void run({ cmd: "tag", ids, tag: e.target.value || null })}>
-                {tag == null && <option value="__mixed">{t("cb.mixed")}</option>}
-                <option value="">{t("cb.none")}</option>
-                {Object.keys(scene.tags).map((x) => <option key={x} value={x}>{x}</option>)}
-              </select>
+              <TagSelect className="cb-in" testId="cb-tag" scene={scene} ids={ids} tags={tags} run={run} />
             </div>
           </div>
           <div className="cb-attr">

@@ -2628,7 +2628,7 @@ export default {
   "entity.cutsTip": "벽(또는 어떤 면)에 놓으면 그곳에 구멍을 내며, 벽이 두꺼우면 관통합니다",
   "entity.cuts": "놓은 곳에 개구부를 냄",
   "entity.tagPlaceholder": "태그 (예: 나무)",
-  "entity.set": "설정",
+  "entity.newTag": "새 태그…",
   "entity.dim.title": "치수",
   "entity.dim.offset": "오프셋",
   "entity.dim.gap": "치수 보조선 간격",

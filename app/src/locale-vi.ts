@@ -2628,7 +2628,7 @@ export default {
   "entity.cutsTip": "Đặt lên tường (hoặc mặt bất kỳ), nó khoét một lỗ ở đó, xuyên qua tường khi tường dày",
   "entity.cuts": "Khoét một ô mở tại nơi đặt",
   "entity.tagPlaceholder": "Thẻ (vd. Cây)",
-  "entity.set": "Đặt",
+  "entity.newTag": "Thẻ mới…",
   "entity.dim.title": "Kích thước",
   "entity.dim.offset": "Offset",
   "entity.dim.gap": "Khoảng hở đường gióng",

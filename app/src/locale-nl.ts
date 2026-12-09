@@ -2628,7 +2628,7 @@ export default {
   "entity.cutsTip": "Op een muur (of elk vlak) geplaatst, snijdt hij daar een gat, dwars door de muur als die dik is",
   "entity.cuts": "Snijdt een opening waar geplaatst",
   "entity.tagPlaceholder": "Tag (bijv. Bomen)",
-  "entity.set": "Instellen",
+  "entity.newTag": "Nieuwe tag…",
   "entity.dim.title": "Maat",
   "entity.dim.offset": "Offset",
   "entity.dim.gap": "Hulplijnspeling",

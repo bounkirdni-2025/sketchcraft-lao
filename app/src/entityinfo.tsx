@@ -10,10 +10,10 @@ import { aiName } from "./ai";
 import { labsAi } from "./labs";
 import { OpeningSettings, PartSettings } from "./partsettings";
 import { useLocale } from "./locale";
+import { TagSelect } from "./tagselect";
 
 export function EntityInfo({ scene, sel, run, modeling = false }: { scene: Scene; sel: Sel; run: Run; /** the Model workspace: no building (IFC) class row */ modeling?: boolean }) {
   const { t } = useLocale();
-  const [tag, setTag] = useState("");
   const faces = scene.faces.filter((f) => sel.faces.includes(f.id));
   const edges = scene.edgeList.filter((e) => sel.edges.includes(e.id));
   const groups = scene.groups.filter((g) => sel.groups.includes(g.id));
@@ -70,10 +70,10 @@ export function EntityInfo({ scene, sel, run, modeling = false }: { scene: Scene
             <b>{cleanLabel(scene.components.find((c) => c.id === insts[0].component)?.name, 80)}</b>
           </>
         )}
-        {tagNames.some(Boolean) && (
+        {taggable.length > 0 && (
           <>
             <span>{t("entity.tag")}</span>
-            <b>{tagNames.every((x) => x === tagNames[0]) ? tagNames[0] : t("cb.mixed")}</b>
+            <TagSelect testId="entity-tag" scene={scene} ids={taggable} tags={tagNames} run={run} />
           </>
         )}
       </div>
@@ -105,19 +105,6 @@ export function EntityInfo({ scene, sel, run, modeling = false }: { scene: Scene
         </label>
       )}
       {!modeling && <ComponentSettings scene={scene} sel={sel} run={run} />}
-      {taggable.length > 0 && (
-        <div className="row gap">
-          <input className="num wide-input" placeholder={t("entity.tagPlaceholder")} value={tag} onChange={(e) => setTag(e.target.value)} list="tag-list" />
-          <datalist id="tag-list">
-            {Object.keys(scene.tags).map((t) => (
-              <option key={t} value={t} />
-            ))}
-          </datalist>
-          <button className="btn small" onClick={() => run({ cmd: "tag", ids: taggable, tag: tag.trim() || null })}>
-            {t("entity.set")}
-          </button>
-        </div>
-      )}
     </div>
   );
 }

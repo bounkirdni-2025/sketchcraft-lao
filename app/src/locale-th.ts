@@ -2628,7 +2628,7 @@ export default {
   "entity.cutsTip": "เมื่อวางบนผนัง (หรือหน้าใดก็ได้) จะเจาะรูตรงนั้น ทะลุผนังเมื่อผนังหนา",
   "entity.cuts": "เจาะช่องเปิดตรงที่วาง",
   "entity.tagPlaceholder": "แท็ก (เช่น Trees)",
-  "entity.set": "ตั้งค่า",
+  "entity.newTag": "แท็กใหม่…",
   "entity.dim.title": "ขนาด",
   "entity.dim.offset": "ออฟเซ็ต",
   "entity.dim.gap": "ระยะห่างเส้นต่อขนาด",

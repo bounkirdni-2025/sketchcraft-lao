@@ -2628,7 +2628,7 @@ export default {
   "entity.cutsTip": "Colocado en un muro (o cualquier cara), corta un hueco allí, atravesando el muro si es grueso",
   "entity.cuts": "Corta una abertura donde se coloca",
   "entity.tagPlaceholder": "Etiqueta (p. ej. Árboles)",
-  "entity.set": "Asignar",
+  "entity.newTag": "Nueva etiqueta…",
   "entity.dim.title": "Cota",
   "entity.dim.offset": "Separación",
   "entity.dim.gap": "Espacio de líneas de extensión",
