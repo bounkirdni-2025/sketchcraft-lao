@@ -25,6 +25,9 @@ impl Engine {
             }
             Command::PluginSample { id, name } => crate::plugins::sample(&id, &name)?,
             Command::RemovePlugin { id } => crate::plugins::remove(&id)?,
+            Command::PluginLibrary => crate::plugcatalog::library()?,
+            Command::PluginLibraryInstall { id, preview, replace } => crate::plugcatalog::install(&id, preview, replace)?,
+            Command::PluginLibraryPicture { id, n } => crate::plugcatalog::picture(&id, n)?,
             Command::SaveText { path, text } => {
                 crate::safety::write_atomic(&path, text.as_bytes())?;
                 json!({"path": path})

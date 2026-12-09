@@ -191,7 +191,7 @@ pub fn manifest_of(id: &str) -> Option<Value> {
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// "0.3.15" as numbers (one to three dot-separated whole numbers; missing ones are 0).
-fn parse_version(s: &str) -> Option<[u32; 3]> {
+pub fn parse_version(s: &str) -> Option<[u32; 3]> {
     let parts: Vec<&str> = s.trim().split('.').collect();
     if parts.is_empty() || parts.len() > 3 {
         return None;
@@ -281,7 +281,7 @@ pub fn slug(s: &str) -> String {
     cut.trim_end_matches('-').to_string()
 }
 
-const MAX_ZIP: usize = 8 << 20;
+pub const MAX_ZIP: usize = 8 << 20;
 const MAX_FILES: usize = 64;
 const MAX_UNPACKED: u64 = 16 << 20;
 /// How many set-aside plugins `.removed` keeps (the newest).

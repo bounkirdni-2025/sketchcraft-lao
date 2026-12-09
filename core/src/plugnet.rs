@@ -244,7 +244,7 @@ fn note_written_with(dir: &std::path::Path, n: u64, every: u64, max_age: std::ti
 }
 
 #[cfg(target_family = "wasm")]
-fn download(_plugin: &str, _url: &str) -> Result<Vec<u8>> {
+pub(crate) fn download(_plugin: &str, _url: &str) -> Result<Vec<u8>> {
     bail!("plugins can download in the desktop app, not in the browser")
 }
 
@@ -265,7 +265,7 @@ fn curl_args(plugin: &str, url: &str) -> Vec<String> {
 }
 
 #[cfg(not(target_family = "wasm"))]
-fn download(plugin: &str, url: &str) -> Result<Vec<u8>> {
+pub(crate) fn download(plugin: &str, url: &str) -> Result<Vec<u8>> {
     let mut c = std::process::Command::new("curl");
     c.args(curl_args(plugin, url));
     run_capped(c)
