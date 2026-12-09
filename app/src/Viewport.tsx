@@ -19,6 +19,7 @@ import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { GTAOPass } from "three/examples/jsm/postprocessing/GTAOPass.js";
 import { setupAO, skipAO, syncAO } from "./viewport/ao";
 import { openingSpot } from "./viewport/openingspot";
+import { cornerNear } from "./viewport/corner";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { Line2 } from "three/examples/jsm/lines/Line2.js";
@@ -2080,20 +2081,9 @@ export default function Viewport(props: Props) {
     if (s.editing != null) return null;
     const sn = infer(env(), e, {});
     if (sn.kind !== "endpoint") return null;
-    const open = s.activeGroup ?? null;
-    let id: number | null = null;
-    const far: THREE.Vector3[] = [];
-    for (const ed of s.edgeList) {
-      if ((ed.group ?? null) !== open || ed.va == null || ed.vb == null) continue;
-      if (V(ed.a).distanceTo(sn.p) < 1e-6) {
-        id = ed.va;
-        far.push(V(ed.b));
-      } else if (V(ed.b).distanceTo(sn.p) < 1e-6) {
-        id = ed.vb;
-        far.push(V(ed.a));
-      }
-    }
-    return id == null ? null : { id, p: sn.p.clone(), far };
+    // the nearest corner of the open group, not an exact match (#596: a freehand corner is micrometres off the snap)
+    const c = cornerNear(s.edgeList, s.activeGroup ?? null, [sn.p.x, sn.p.y, sn.p.z]);
+    return c && { id: c.id, p: V(c.at), far: c.far.map(V) };
   }
 
   /** The whole curve an edge belongs to (an arc, a circle, a welded run). */
