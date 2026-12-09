@@ -5,6 +5,7 @@ import { blank } from '../setups.mjs';
 // draws a post and a curve; this selects both, spaces the copies, shows the preview and builds them.
 export default {
   name: 'copy-along-path',
+  plugin: 'copy-along-a-path', // its picture in the plugin library (capture.mjs --stills)
   title: 'Plugins: copy along a path',
   topic: 'Plugins',
   about: 'Copy along a path places a component along a line, arc or loop, by spacing or by count, turned to follow the path: a curved fence in one go, one Undo.',
@@ -62,6 +63,7 @@ export default {
     await page.locator('button', { hasText: /^\s*Iso\s*$/i }).first().click();
     await fit();
     await h.shot(2600);
+    await h.keep();
 
     await h.caption('One Undo takes them all away');
     await page.keyboard.press('ControlOrMeta+z');

@@ -3,12 +3,11 @@
 // way out is ctx.run(), and the engine only lets those commands model: draw,
 // edit, inspect (core/src/policy.rs: an allowlist, enforced in Rust for
 // JavaScript plugins and for SketchUp Ruby alike).
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { confirm } from "./ask";
 import { exec } from "./engine";
 import { pickSave } from "./files";
 import { useLocale } from "./locale";
-import { openLink } from "./links";
 import { sampleBlob } from "./pluginsample";
 import { cleanForm, cleanLabel, cleanMenu, hostLabel, installHosts, cleanResult, cleanText, MAX_MENU_ITEMS, MAX_PLUGIN_FILE, type PluginField, type PluginForm, type PluginResult } from "./pluginclean";
 
@@ -20,6 +19,12 @@ export type { PluginField, PluginForm, PluginResult };
 import { formatLength, parseLength } from "./units";
 import { Sheet, SheetHead, useEscapeToClose } from "./sheet";
 import { RegionPicker, tilesLoadByThemselves, type Region } from "./regionpicker";
+import { installEntry, loadLibrary, type LibEntry, type Library } from "./pluginlibrary";
+import { LibraryBrowse, LibraryConfirm } from "./pluginlibraryui";
+import { Icons } from "./icons";
+
+/** The Plugins window's tabs: the plugin library, and what is installed */
+export type PluginsTab = "browse" | "installed";
 
 /** where the last map region was picked (so the next one starts there) */
 const lastRegion = (): Region | null => {
@@ -216,6 +221,7 @@ export function PluginsDialog({
   onClose,
   onToast,
   commandsOf,
+  start = "installed",
 }: {
   list: PluginList;
   reload: () => Promise<void>;
@@ -223,10 +229,39 @@ export function PluginsDialog({
   onToast: (t: string, bad?: boolean) => void;
   /** a plugin's commands as found so far (Ruby ones register theirs when they load) */
   commandsOf?: (p: Plugin) => PluginCommand[];
+  /** the tab it opens on */
+  start?: PluginsTab;
 }) {
   const { t } = useLocale();
   const file = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
+  const [tab, setTab] = useState<PluginsTab>(start);
+  // the plugin library: looked up when the window opens (offline, the copy from the last look)
+  const [lib, setLib] = useState<Library | null>(null);
+  const [asking, setAsking] = useState<{ e: LibEntry; answer: (yes: boolean) => void } | null>(null);
+  const loadLib = useCallback(async () => setLib(await loadLibrary()), []);
+  useEffect(() => void loadLib(), [loadLib]);
+  const installLib = async (e: LibEntry) => {
+    setBusy(true);
+    try {
+      await installEntry(e, {
+        ask: (x) => new Promise<boolean>((answer) => setAsking({ e: x, answer })),
+        reload: async () => (await reload(), await loadLib()),
+        toast: onToast,
+        t,
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const answer = (yes: boolean) => {
+    asking?.answer(yes);
+    setAsking(null);
+  };
+  const updates = (lib?.plugins ?? []).filter((e) => e.update && e.fits);
+  const updateAll = async () => {
+    for (const e of updates) await installLib(e);
+  };
   const install = async (f: File | undefined) => {
     if (!f) return;
     // the engine refuses anything over 8 MB: say so before reading the whole file
@@ -296,11 +331,49 @@ export function PluginsDialog({
     const r = await exec({ cmd: "remove_plugin", id: p.id });
     if (!r.ok) return onToast(cleanLabel(r.error, 300) || t("plugins.cantRemove"), true);
     await reload();
+    await loadLib();
     onToast(t("plugins.removed").replace("{name}", () => String(p.name)));
+  };
+  const removeLib = (e: LibEntry) => {
+    const p = list.plugins.find((x) => x.id === e.id);
+    if (p) void remove(p);
   };
   return (
     <Sheet onClose={onClose} label={t("menu.plugins")} className="plugins-dlg">
-      <SheetHead title={t("menu.plugins")} note={t("plugins.note")} />
+      <SheetHead title={t("menu.plugins")} note={lib?.plugins.length ? t("lib.note").replace("{n}", () => String(lib.plugins.length)) : t("plugins.note")} />
+      <nav className="lib-tabs" role="tablist">
+        <button role="tab" aria-selected={tab === "browse"} className={tab === "browse" ? "on" : ""} data-testid="plugins-tab-browse" onClick={() => setTab("browse")}>
+          {t("lib.browse")}
+        </button>
+        <button role="tab" aria-selected={tab === "installed"} className={tab === "installed" ? "on" : ""} data-testid="plugins-tab-installed" onClick={() => setTab("installed")}>
+          {t("lib.installedTab")}
+          {updates.length > 0 && <span className="lib-count">{updates.length}</span>}
+        </button>
+      </nav>
+      {tab === "browse" ? (
+        <div className="lib-body">
+          <LibraryBrowse lib={lib} busy={busy} onInstall={(e) => void installLib(e)} onRemove={removeLib} onRetry={() => (setLib(null), void loadLib())} />
+        </div>
+      ) : (
+      <div className="lib-body">
+      {updates.length > 0 && (
+        <div className="lib-updates" data-testid="lib-updates">
+          <b>{t(updates.length === 1 ? "lib.updatesOne" : "lib.updatesMany").replace("{n}", () => String(updates.length))}</b>
+          {updates.map((e) => (
+            <span key={e.id} className="small">
+              {e.name}: {t("lib.isOut").replace("{version}", () => e.version)}
+              <button className="btn small primary" disabled={busy} data-testid={`lib-update-${e.id}`} onClick={() => void installLib(e)}>
+                {t("lib.update")}
+              </button>
+            </span>
+          ))}
+          {updates.length > 1 && (
+            <button className="btn small" disabled={busy} onClick={() => void updateAll()}>
+              {t("lib.updateAll")}
+            </button>
+          )}
+        </div>
+      )}
       <div className="plugin-list">
         {list.plugins.map((p) => (
           <div key={p.id} className={`plugin-row${p.enabled === false ? " off" : ""}`}>
@@ -343,13 +416,22 @@ export function PluginsDialog({
           </div>
         ))}
       </div>
+      </div>
+      )}
       <input ref={file} type="file" accept=".zip,.rbz,.rb,application/zip" hidden onChange={(e) => (install(e.target.files?.[0]), (e.target.value = ""))} />
-      <div className="row gap" style={{ marginTop: 14 }}>
+      <div className="lib-foot">
+        {tab === "browse" ? (
+          <span className="lib-note">
+            <Icons.shield />
+            {t("lib.sandbox")}
+          </span>
+        ) : (
+          <button className="btn small" data-testid="get-plugins" onClick={() => setTab("browse")}>
+            {t("menu.getPlugins")}
+          </button>
+        )}
         <button className="btn small" onClick={() => file.current?.click()} disabled={busy}>
           {busy ? t("plugins.installing") : t("plugins.installFile")}
-        </button>
-        <button className="btn small" data-testid="get-plugins" onClick={() => openLink("plugins")}>
-          {t("menu.getPlugins")}
         </button>
         {list.dir && (
           <button className="btn small ghost" onClick={() => exec({ cmd: "reveal", path: list.dir })}>
@@ -357,11 +439,12 @@ export function PluginsDialog({
           </button>
         )}
         <span className="muted small">{t("plugins.fileKinds")}</span>
-        <span style={{ flex: 1 }} />
+        <span className="grow" />
         <button className="btn small" onClick={onClose}>
           {t("pos.done")}
         </button>
       </div>
+      {asking && <LibraryConfirm e={asking.e} onAnswer={answer} />}
     </Sheet>
   );
 }

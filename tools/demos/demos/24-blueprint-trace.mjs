@@ -6,6 +6,7 @@ import { blank } from '../setups.mjs';
 // takes it all back with one Undo.
 export default {
   name: 'blueprint-trace',
+  plugin: 'blueprint-trace', // its picture in the plugin library (capture.mjs --stills)
   title: 'Plugins: blueprint trace',
   topic: 'Plugins',
   about: 'Blueprint trace turns a floor-plan picture into a model: set the scale with two clicks, see the walls, doors, windows and stairs it found, then build the rooms and check them. One Undo.',

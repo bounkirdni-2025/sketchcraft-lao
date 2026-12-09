@@ -124,9 +124,9 @@ export interface MenuCtx {
     tangent: (i: "auto" | "linear" | "stepped" | "flat") => void;
   };
   // dialogs and links
-  open: Record<"graphEditor" | "dopeSheet" | "displaySettings" | "restore" | "render" | "renderBlender" | "sheets" | "layout" | "timeline" | "location" | "text3d" | "liveLink" | "projection" | "positionTexture" | "uvEditor" | "newPaintTexture" | "photocraft" | "textureCraft" | "fixModel" | "checkModel" | "printCheck" | "loft" | "deform" | "cutPlan" | "roundCorner" | "simplify" | "dado" | "rabbet" | "tenon" | "makeFaces" | "railing" | "profileSweep" | "flatten" | "thicken" | "plugins" | "themes" | "settings" | "keys" | "keyEditor" | "spaceMouse" | "mouseSettings" | "palette" | "learn" | "about" | "customize" | "welcome", () => void>;
+  open: Record<"graphEditor" | "dopeSheet" | "displaySettings" | "restore" | "render" | "renderBlender" | "sheets" | "layout" | "timeline" | "location" | "text3d" | "liveLink" | "projection" | "positionTexture" | "uvEditor" | "newPaintTexture" | "photocraft" | "textureCraft" | "fixModel" | "checkModel" | "printCheck" | "loft" | "deform" | "cutPlan" | "roundCorner" | "simplify" | "dado" | "rabbet" | "tenon" | "makeFaces" | "railing" | "profileSweep" | "flatten" | "thicken" | "plugins" | "pluginLibrary" | "themes" | "settings" | "keys" | "keyEditor" | "spaceMouse" | "mouseSettings" | "palette" | "learn" | "about" | "customize" | "welcome", () => void>;
   checkForUpdates: () => void;
-  openLink: (which: "issues" | "plugins") => void;
+  openLink: (which: "issues") => void;
 }
 
 /** every menu action by id */
@@ -167,7 +167,7 @@ export function buildMenuActions(c: MenuCtx): Record<string, MenuAction> {
   out["file.livelink"].hidden = !c.desktop;
   add("file.report", c.file.report);
   add("win.plugins", c.open.plugins);
-  add("file.getplugins", () => c.openLink("plugins"));
+  add("file.getplugins", c.open.pluginLibrary);
 
   // Edit
   add("edit.undo", c.edit.undo);

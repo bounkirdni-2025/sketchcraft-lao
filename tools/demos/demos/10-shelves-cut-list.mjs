@@ -3,6 +3,7 @@ import { blank } from '../setups.mjs';
 
 export default {
   name: 'shelves-cut-list',
+  plugin: 'shelf-unit', // its picture in the plugin library (capture.mjs --stills)
   title: 'Plugins: shelves and a cut list',
   topic: 'Plugins',
   about: 'The Shelves plugin builds a bookcase from a few sizes; the Cut list plugin lists the boards and what to buy.',

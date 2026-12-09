@@ -2,6 +2,7 @@ import { installDownload, exec } from '../lib.mjs';
 import { kit } from '../plugindemo.mjs';
 export default {
   name: 'selection-filters', title: 'Plugins: Selection filters', topic: 'Plugins',
+  plugin: 'selection-filters', // its picture in the plugin library (capture.mjs --stills)
   about: 'Selection filters: keep only edges, faces, a tag or a material, invert, and select by size.',
   async setup() { installDownload('selection-filters', 'selection-filters'); await exec({ cmd: 'new' }); },
   async steps(h) {
