@@ -335,6 +335,20 @@ pub enum Command {
     },
     /// The sample file an installed plugin ships beside its main.js (a plain name, up to 4 MB), as base64.
     PluginSample { id: String, name: String },
+    /// The plugin library at trysketchcraft.com (or the copy kept from last time, offline), matched with what is
+    /// installed: updates, plugins too new for this app, hosts an update would add (core/src/plugcatalog.rs).
+    PluginLibrary,
+    /// Install `id` from the plugin library: its zip is downloaded and refused unless its size and SHA-256 match the
+    /// library's entry, then installed as install_plugin does (`preview`: describe it only; `replace`: an update).
+    PluginLibraryInstall {
+        id: String,
+        #[serde(default)]
+        preview: bool,
+        #[serde(default)]
+        replace: bool,
+    },
+    /// Picture `n` of a plugin in the library, as a data: URL (kept on disk after the first look).
+    PluginLibraryPicture { id: String, n: usize },
     /// Remove a plugin you installed (moved aside to Plugins/.removed, not deleted).
     RemovePlugin { id: String },
     /// Write text to a file (the app's Save CSV; plugins can't reach it).

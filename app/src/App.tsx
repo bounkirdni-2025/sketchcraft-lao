@@ -90,7 +90,7 @@ import { LayoutInspector } from "./paper/Inspector";
 import { AppearanceDialog, WorkspaceDialog } from "./appearance";
 import { WorkspaceStrip } from "./wsstrip";
 import { Toolbar } from "./toolbar";
-import { loadPlugins, PluginFormDialog, PluginResultDialog, PluginsDialog, type Plugin } from "./plugins";
+import { loadPlugins, PluginFormDialog, PluginResultDialog, PluginsDialog, type Plugin, type PluginsTab } from "./plugins";
 import { usePlugins } from "./useplugins";
 import { MenuBar, type PluginEntry } from "./menubar";
 import { menusFor } from "./menumodel";
@@ -374,6 +374,13 @@ function ModelingApp() {
   };
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const [showPlugins, setShowPlugins] = useState(false);
+  const [pluginsTab, setPluginsTab] = useState<PluginsTab>("installed");
+  /** the Plugins window, on its Installed tab or (Get plugins…) the library */
+  const openPlugins = (tab: PluginsTab) => {
+    void reloadPlugins();
+    setPluginsTab(tab);
+    setShowPlugins(true);
+  };
   // who stands at the origin of a new model, for scale
   // Mouse & trackpad settings (#402); View › Scroll wheel › Auto, Mouse, Trackpad is their `device`
   const [mousePrefs, setMousePrefsRaw] = useState<MousePrefs>(() =>
@@ -1241,8 +1248,8 @@ function ModelingApp() {
       { id: "win.themes", label: tr("menu.themes"), hint: tr("palette.d.themes"), run: () => setShowSkins(true) },
       { id: "help.welcome", label: tr("menu.welcome"), hint: hn("menu.help", "palette.d.welcome"), run: () => setShowWelcome(true) },
       ...livePlugins.flatMap((pl) => pl.commands.map((c) => ({ id: `plugin:${pl.id}:${c.id}`, label: c.label, hint: `${tr("palette.g.plugin")} · ${cleanLabel(c.hint ?? pl.name, 120)}`, run: () => void runPluginCommand(pl, c.id) }))),
-      { id: "file.getplugins", label: tr("menu.getPlugins"), hint: tr("palette.d.getPlugins"), run: () => openLink("plugins") },
-      { id: "win.plugins", label: tr("menu.manage"), hint: tr("palette.d.plugins"), run: () => (reloadPlugins(), setShowPlugins(true)) },
+      { id: "file.getplugins", label: tr("menu.getPlugins"), hint: tr("palette.d.getPlugins"), run: () => openPlugins("browse") },
+      { id: "win.plugins", label: tr("menu.manage"), hint: tr("palette.d.plugins"), run: () => openPlugins("installed") },
       ...(layout === "classic" ? [{ id: "win.tray", label: tr(tray ? "palette.hideTray" : "palette.showTray"), hint: hn("palette.g.classic", "palette.d.tray"), run: () => setTray(!tray) }] : []),
       {
         label: tr(ws.dock === "classic" ? "palette.floating" : "palette.classic"),
@@ -1503,7 +1510,8 @@ function ModelingApp() {
       profileSweep: () => void askSweep(),
       flatten: () => void askFlatten(),
       thicken: () => void askThicken(),
-      plugins: () => (reloadPlugins(), setShowPlugins(true)),
+      plugins: () => openPlugins("installed"),
+      pluginLibrary: () => openPlugins("browse"),
       themes: () => setShowSkins(true),
       settings: () => setShowSettings(true),
       keys: () => setShowKeys(true),
@@ -2505,7 +2513,7 @@ function ModelingApp() {
             </button>
           </div>
         )}
-        {showPlugins && <PluginsDialog list={plugins} reload={reloadPlugins} onClose={() => setShowPlugins(false)} onToast={say} commandsOf={(p) => livePlugins.find((x) => x.id === p.id)?.commands ?? p.commands} />}
+        {showPlugins && <PluginsDialog start={pluginsTab} list={plugins} reload={reloadPlugins} onClose={() => setShowPlugins(false)} onToast={say} commandsOf={(p) => livePlugins.find((x) => x.id === p.id)?.commands ?? p.commands} />}
         {pluginShown && (
           <ErrorBoundary onError={() => setPluginShown(null)} fallback={() => null}>
             <PluginResultDialog result={pluginShown.result} plugin={pluginShown.plugin} onClose={() => setPluginShown(null)} onToast={say} onCutPlan={() => (setPluginShown(null), setShowCutPlan(true))} />

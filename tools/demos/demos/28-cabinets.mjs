@@ -2,6 +2,7 @@ import { installDownload, exec } from '../lib.mjs';
 import { kit } from '../plugindemo.mjs';
 export default {
   name: 'cabinets', title: 'Plugins: Cabinets', topic: 'Plugins',
+  plugin: 'cabinets', // its picture in the plugin library (capture.mjs --stills)
   about: 'Cabinet builder: a kitchen run of base and wall cabinets with doors, drawers, a sink base and a countertop, every board a named part.',
   async setup() { installDownload('cabinets', 'cabinets'); await exec({ cmd: 'new' }); },
   async steps(h) {

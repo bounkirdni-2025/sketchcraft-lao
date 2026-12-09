@@ -92,6 +92,7 @@ pub mod cutplan;
 pub mod joinery;
 pub mod plugins;
 pub mod quantities;
+pub mod plugcatalog;
 pub mod plugnet;
 pub mod policy;
 pub mod section;

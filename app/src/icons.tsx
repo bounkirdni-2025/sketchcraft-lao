@@ -448,4 +448,60 @@ export const Icons = {
       <path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5" />
     </Svg>
   ),
+  /** a plugin (a puzzle piece), for one with no picture */
+  plugin: () => (
+    <Svg>
+      <path d="M5 8h3.2a2 2 0 1 1 3.6 0H15v3.2a2 2 0 1 1 0 3.6V18h-3.2a2 2 0 1 0-3.6 0H5z" />
+    </Svg>
+  ),
+  search: () => (
+    <Svg size={16}>
+      <circle cx="10.5" cy="10.5" r="6" />
+      <path d="M15 15l5 5" />
+    </Svg>
+  ),
+  /** the plugin library's tiers: made by SketchCraft, code read by a maintainer, from anyone */
+  official: () => (
+    <Svg size={13}>
+      <path d="M12 2.5l2.7 2 3.3-.2 1 3.2 2.7 2-1 3.1 1 3.2-2.7 1.9-1 3.2-3.3-.2-2.7 2-2.7-2-3.3.2-1-3.2-2.7-1.9 1-3.2-1-3.1 2.7-2 1-3.2 3.3.2z" />
+      <path d="M8.5 12.3l2.4 2.3 4.6-5" />
+    </Svg>
+  ),
+  reviewed: () => (
+    <Svg size={13}>
+      <path d="M2.5 12S6.2 5.5 12 5.5 21.5 12 21.5 12 17.8 18.5 12 18.5 2.5 12 2.5 12z" />
+      <circle cx="12" cy="12" r="2.6" />
+    </Svg>
+  ),
+  community: () => (
+    <Svg size={13}>
+      <circle cx="9" cy="8.5" r="3" />
+      <circle cx="16.8" cy="9.4" r="2.4" />
+      <path d="M3 19.5c.6-3.5 3-5.3 6-5.3s5.4 1.8 6 5.3M15 14.4c2.7 0 4.9 1.5 5.7 4.6" />
+    </Svg>
+  ),
+  /** the sandbox */
+  shield: () => (
+    <Svg size={15}>
+      <path d="M12 2.5l8 3v6c0 5-3.4 8.7-8 10.3C7.4 20.2 4 16.5 4 11.5v-6z" />
+      <path d="M8.5 12l2.6 2.6 4.9-5.2" />
+    </Svg>
+  ),
+  globe: () => (
+    <Svg size={16}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18" />
+    </Svg>
+  ),
+  file: () => (
+    <Svg size={16}>
+      <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" />
+      <path d="M14 3v6h6" />
+    </Svg>
+  ),
+  build: () => (
+    <Svg size={16}>
+      <path d="M4 20l4-12 4 7 3-4 5 9z" />
+    </Svg>
+  ),
 };

@@ -9,6 +9,7 @@ const N = BIRD.frames.length;
 
 export default {
   name: 'gif-tracer',
+  plugin: 'trace-a-gif', // its picture in the plugin library (capture.mjs --stills)
   title: 'Trace a GIF, frame by frame',
   topic: 'Plugins',
   about: 'Trace the dancing bird: every frame becomes a see-through board; trace it with Freehand, step with onion skin, play it back, export your own GIF.',

@@ -2,6 +2,7 @@ import { installDownload, exec } from '../lib.mjs';
 import { kit } from '../plugindemo.mjs';
 export default {
   name: 'edges-to-tubes', title: 'Plugins: Edges to tubes', topic: 'Plugins',
+  plugin: 'edges-to-tubes', // its picture in the plugin library (capture.mjs --stills)
   about: 'Edges to tubes: solid round or square tubes along edges, arcs and curves, for rails, pipes and wires.',
   async setup() { installDownload('edges-to-tubes', 'edges-to-tubes'); await exec({ cmd: 'new' }); },
   async steps(h) {

@@ -1,0 +1,20 @@
+{
+  "about": "What the plugin library (trysketchcraft.com/plugins/index.json) says about our plugins beyond their plugin.json: a one-line summary for the cards, tags, pictures (in tools/plugins/pictures, named <id>-<n>.jpg), and which one is featured. build-library.mjs reads it. Folders not listed here (cutlist, mapregion: built in) are left out.",
+  "tags": ["Architecture", "Woodworking", "Game dev", "Concept art", "Terrain", "Drawings", "Utilities"],
+  "plugins": {
+    "terrain-builder": { "featured": true, "tags": ["Terrain", "Game dev", "Concept art"], "summary": "Hills, mountains, a canyon or an island, smooth or in blocks, painted by height, with water." },
+    "scatter": { "tags": ["Terrain", "Concept art"], "summary": "Sprinkle trees, rocks or grass over faces or terrain, by count or density." },
+    "pathcopy": { "tags": ["Utilities"], "summary": "Copies of a component along a line, arc or curve, by spacing or count." },
+    "cabinets": { "tags": ["Woodworking", "Architecture"], "summary": "Kitchen and casework runs from a few numbers: doors, drawers, worktops." },
+    "quantities": { "tags": ["Architecture", "Drawings"], "summary": "Counts, areas and volumes by tag, material or component, with prices." },
+    "blueprint-trace": { "tags": ["Architecture"], "summary": "A floor-plan picture becomes walls, doors and windows." },
+    "edges-to-tubes": { "tags": ["Utilities"], "summary": "Edges and curves become pipes, handrails, cables and frames." },
+    "unfold-to-flat": { "tags": ["Utilities"], "summary": "Lay faces flat as a net: papercraft, patterns, sheet metal." },
+    "selection-filters": { "tags": ["Utilities"], "summary": "Keep only edges, faces, a tag or a material in the selection." },
+    "giftracer": { "tags": ["Concept art"], "summary": "Trace an animated GIF frame by frame, ready for the flipbook." },
+    "shelves": { "tags": ["Woodworking"], "summary": "A shelf unit from a few sizes, every board ready for Cut list." },
+    "framing": { "tags": ["Woodworking", "Architecture"], "summary": "Click a wall's ends: plates and studs at your spacing." },
+    "animation": { "tags": ["Concept art", "Game dev"], "summary": "Keyframes, a time slider and auto key, in the style of Maya." },
+    "play-mode": { "tags": ["Game dev"], "summary": "Walk your model as a game: gravity, jumping, stairs, collision." }
+  }
+}

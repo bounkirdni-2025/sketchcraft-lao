@@ -7,6 +7,7 @@ import { blank } from '../setups.mjs';
 // builds the scatter.
 export default {
   name: 'scatter',
+  plugin: 'scatter', // its picture in the plugin library (capture.mjs --stills)
   title: 'Plugins: scatter',
   topic: 'Plugins',
   about: 'Scatter sprinkles trees, rocks or grass over faces or terrain: a count or a density, a seed, a spacing, random sizes and turns, and faces to keep out. One group, one Undo.',
@@ -58,6 +59,7 @@ export default {
     await h.caption('Trees across the hill, none on the path: one group');
     await fit();
     await h.shot(2600);
+    await h.keep();
 
     await h.caption('One Undo takes them all away');
     await page.keyboard.press('ControlOrMeta+z');

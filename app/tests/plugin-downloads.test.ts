@@ -23,14 +23,15 @@ describe("Get more plugins…", () => {
     expect(ids).toEqual(["slot:plugins", "win.plugins", "file.getplugins"]);
     expect(leaves(MENUS).some((l) => l.id === "file.getplugins")).toBe(true);
   });
-  it("runs openLink('plugins')", () => {
+  it("opens the plugin library in the app, not the website", () => {
     const calls: string[] = [];
     const rec = (): unknown => new Proxy(() => {}, { get: () => rec(), apply: () => undefined });
-    const ctx = new Proxy({ openLink: (w: string) => calls.push(w), selection: { total: 0 }, styles: {}, leftTabs: [] } as Record<string, unknown>, { get: (t, k) => (k in t ? t[k as string] : rec()) });
+    const open = new Proxy({}, { get: (_t, k) => () => calls.push(String(k)) });
+    const ctx = new Proxy({ open, openLink: (w: string) => calls.push(`link:${w}`), selection: { total: 0 }, styles: {}, leftTabs: [] } as Record<string, unknown>, { get: (t, k) => (k in t ? t[k as string] : rec()) });
     const actions = buildMenuActions(ctx as never);
     expect(actions["file.getplugins"].enabled).toBe(true);
     actions["file.getplugins"].run();
-    expect(calls).toEqual(["plugins"]);
+    expect(calls).toEqual(["pluginLibrary"]);
   });
 });
 

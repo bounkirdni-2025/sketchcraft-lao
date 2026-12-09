@@ -3,9 +3,7 @@
 
 /* ---------- the Plugins window ---------- */
 
-.sheet.plugins-dlg {
-  width: min(640px, calc(100vw - 32px));
-}
+/* the window itself: _pluginlibrary.scss */
 
 .plugin-list {
   display: grid;
