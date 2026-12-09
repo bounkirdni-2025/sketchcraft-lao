@@ -19,6 +19,8 @@ import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { GTAOPass } from "three/examples/jsm/postprocessing/GTAOPass.js";
 import { setupAO, skipAO, syncAO } from "./viewport/ao";
 import { openingSpot } from "./viewport/openingspot";
+import { cornerNear } from "./viewport/corner";
+import { pickAmongTies } from "./viewport/picktie";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { Line2 } from "three/examples/jsm/lines/Line2.js";
@@ -72,6 +74,8 @@ import { areaText, dragLabel, fillRects, gridStep, centreCorners, groundCorners,
 const MAX_ARRAY_COPIES = 360;
 /** The longest text a label in the view shows (more is in its tip) */
 const MAX_LABEL_CHARS = 160;
+/** How far (in screen pixels) Select's press must travel to be a drag box rather than a click */
+const BOX_DRAG_PX = 4;
 export { autoTagColor };
 export type { Tool, BuildSettings, FaceStyle, Backdrop, Styles, Cam, ViewportApi, PluginPoint };
 
@@ -2034,11 +2038,22 @@ export default function Viewport(props: Props) {
     // ignore what the section plane cut away
     if (st.current.section) hits = hits.filter((h) => st.current.section!.distanceToPoint(h.point) >= -1e-4);
     else if (st.current.cutaway) hits = hits.filter((h) => st.current.cutaway!.distanceToPoint(h.point) >= -1e-4);
-    const hit = hits[0];
-    if (!hit || hit.faceIndex == null) return null;
+    hits = hits.filter((h) => h.faceIndex != null);
+    if (!hits.length) return null;
     // (the pick mesh's triangles are the scene's lists less the instanced copies, or all of them when those are expanded)
     const lists = T.inst ? s.rest ?? s : s;
-    const owner = hit.object.userData.instIds ? (hit.object.userData.instIds as Uint32Array)[hit.instanceId ?? 0] : hit.object.userData.owner != null ? (hit.object.userData.owner as number) : hit.object === T.editMesh ? s.editTriFace[hit.faceIndex] : lists.triFace[hit.faceIndex];
+    const ownerOf = (h: THREE.Intersection) => (h.object.userData.instIds ? (h.object.userData.instIds as Uint32Array)[h.instanceId ?? 0] : h.object.userData.owner != null ? (h.object.userData.owner as number) : h.object === T.editMesh ? s.editTriFace[h.faceIndex!] : lists.triFace[h.faceIndex!]);
+    // faces at the same depth (a shape drawn flat on a grouped one) go the same way every time (#598)
+    const open = s.activeGroup ?? null;
+    const owners = hits.map(ownerOf);
+    const at = pickAmongTies(
+      hits.map((h, i) => {
+        const f = faceById(owners[i]);
+        return { distance: h.distance, inOpen: !!f && (f.group ?? null) === open, area: f?.area ?? Infinity };
+      })
+    );
+    const hit = hits[at];
+    const owner = owners[at];
     const face = faceById(owner);
     // a see-through picture here, or just behind in the same plane (under what was traced on it)
     let sheet: Pick["sheet"];
@@ -2055,7 +2070,7 @@ export default function Viewport(props: Props) {
         break;
       }
     }
-    return { face, owner, point: hit.point.clone(), distance: hit.distance, tri: hit.object === T.pickMesh ? hit.faceIndex : undefined, sheet };
+    return { face, owner, point: hit.point.clone(), distance: hit.distance, tri: hit.object === T.pickMesh ? hit.faceIndex! : undefined, sheet };
   }
 
   /** A corner of loose geometry (or of the open group) under the cursor, for
@@ -2080,20 +2095,9 @@ export default function Viewport(props: Props) {
     if (s.editing != null) return null;
     const sn = infer(env(), e, {});
     if (sn.kind !== "endpoint") return null;
-    const open = s.activeGroup ?? null;
-    let id: number | null = null;
-    const far: THREE.Vector3[] = [];
-    for (const ed of s.edgeList) {
-      if ((ed.group ?? null) !== open || ed.va == null || ed.vb == null) continue;
-      if (V(ed.a).distanceTo(sn.p) < 1e-6) {
-        id = ed.va;
-        far.push(V(ed.b));
-      } else if (V(ed.b).distanceTo(sn.p) < 1e-6) {
-        id = ed.vb;
-        far.push(V(ed.a));
-      }
-    }
-    return id == null ? null : { id, p: sn.p.clone(), far };
+    // the nearest corner of the open group, not an exact match (#596: a freehand corner is micrometres off the snap)
+    const c = cornerNear(s.edgeList, s.activeGroup ?? null, [sn.p.x, sn.p.y, sn.p.z]);
+    return c && { id: c.id, p: V(c.at), far: c.far.map(V) };
   }
 
   /** The whole curve an edge belongs to (an arc, a circle, a welded run). */
@@ -2344,6 +2348,7 @@ export default function Viewport(props: Props) {
           const c = live.current.color;
           T.overlay.add(overlayMesh(hp, 0.7, new THREE.Color(c[0], c[1], c[2]).getHex()));
         } else if (tool === "push" || tool === "offset" || tool === "inset") T.overlay.add(overlayMesh(hp, 0.22));
+        else if (tool === "select") T.overlay.add(hoverOutline(hoverOwners(h), hp));
         else T.overlay.add(overlayMesh(hp, 0.1));
       }
     }
@@ -2417,6 +2422,19 @@ export default function Viewport(props: Props) {
       st.current.wall = { ...now, plan: r.ok ? (r as unknown as WallPlan) : null };
       drawOverlay();
     });
+  }
+
+  /** Select's hover: a thin outline round what a click would take, the faces' edges (or a box round a component),
+   *  never a fill, which read as already selected (#598). */
+  function hoverOutline(owners: Set<number>, tris: number[]): THREE.Object3D {
+    const seg: number[] = [];
+    for (const id of owners) {
+      const o = faceById(id)?.outer;
+      if (!o) continue;
+      o.forEach((a, i) => seg.push(...a, ...o[(i + 1) % o.length]));
+    }
+    if (seg.length) return lines(seg, ACCENT, false);
+    return new THREE.Box3Helper(new THREE.Box3().setFromBufferAttribute(new THREE.Float32BufferAttribute(tris, 3)), new THREE.Color(ACCENT));
   }
 
   /** What hovering this owner would select (a whole group, unless it's open). */
@@ -3887,9 +3905,15 @@ export default function Viewport(props: Props) {
     const gestures = new TouchGestures();
     const gestureEvents = new WeakSet<Event>();
 
-    const moveBox = ({ e, E, op }: MoveArgs<"box">) => {
+    const moveBox = ({ e, L, E, op }: MoveArgs<"box">) => {
       op.x1 = e.clientX;
       op.y1 = e.clientY;
+      if (op.before && !boxDragged(op)) return;
+      // the press became a drag: what the press selected goes back, the box decides
+      if (op.before && !op.dragging) {
+        op.dragging = true;
+        L.setSel(op.before);
+      }
       setBox({ x0: op.x0 - E.rect.left, y0: op.y0 - E.rect.top, x1: op.x1 - E.rect.left, y1: op.y1 - E.rect.top });
       return;
     };
@@ -4625,12 +4649,18 @@ export default function Viewport(props: Props) {
         if (r.ok) L.setSel(combine(sel, { ...EMPTY, edges: r.edges as number[] }, "add"));
         return;
       }
-      if (he != null) return L.setSel(combine(sel, { ...EMPTY, edges: curveOf(he) }, selMode(e)));
-      if (h) {
-        const ent = entityOf(h);
-        return L.setSel(toggle(sel, ent.kind, ent.id, selMode(e)));
+      // a press on something selects it at once; dragging on from there is still a box (SketchUp's select), which
+      // replaces that click (#597: over a reference image, everything is on something)
+      let before: Sel | undefined;
+      if (he != null || h) {
+        before = sel;
+        if (he != null) L.setSel(combine(sel, { ...EMPTY, edges: curveOf(he) }, selMode(e)));
+        else {
+          const ent = entityOf(h!);
+          L.setSel(toggle(sel, ent.kind, ent.id, selMode(e)));
+        }
       }
-      st.current.op = { t: "box", x0: e.clientX, y0: e.clientY, x1: e.clientX, y1: e.clientY, mode: selMode(e) };
+      st.current.op = { t: "box", x0: e.clientX, y0: e.clientY, x1: e.clientX, y1: e.clientY, mode: selMode(e), before };
       el.setPointerCapture(e.pointerId);
       return;
     };
@@ -5480,13 +5510,19 @@ export default function Viewport(props: Props) {
         el.releasePointerCapture(e.pointerId);
         st.current.op = null;
         setBox(null);
-        if (Math.hypot(op.x1 - op.x0, op.y1 - op.y0) < 4) {
-          if (op.mode === "replace") L.setSel(EMPTY);
+        if (!boxDragged(op)) {
+          // a click: on something it has already selected it; on nothing it clears
+          if (!op.before && op.mode === "replace") L.setSel(EMPTY);
           return;
         }
-        L.setSel(combine(selNow(), boxSelect(op), op.mode));
+        L.setSel(combine(op.before ?? selNow(), boxSelect(op), op.mode));
       }
     };
+
+    /** Whether the pointer went far enough for a box rather than a click */
+    function boxDragged(op: Extract<Op, { t: "box" }>): boolean {
+      return Math.hypot(op.x1 - op.x0, op.y1 - op.y0) >= BOX_DRAG_PX;
+    }
 
     /** Left-to-right drag: things fully inside. Right-to-left: anything it touches. */
     function boxSelect(op: Extract<Op, { t: "box" }>): Sel {

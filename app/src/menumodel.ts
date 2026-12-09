@@ -7,7 +7,7 @@
 
 import { WORKSPACES } from "./workspace";
 import { WHEEL_MODES } from "./viewport/wheel";
-import { LANGUAGE_IDS, LANGUAGE_TABLE } from "./languages";
+import { LANGUAGE_IDS } from "./languages";
 
 /** one item of a menu */
 export type MenuItem =
@@ -154,10 +154,7 @@ export const MENUS: Menu[] = [
       { label: "menu.toolbarLayout", items: LAYOUTS.map((l) => act(`view.layout.${l}`, `menu.layout.${l}`, "radio")) },
       { label: "menu.scrollWheel", items: [...WHEEL_MODES.map((m) => act(`view.wheel.${m}`, `menu.wheel.${m}`, "radio")), SEP, act("view.mouse", "menu.mouseCustomize")] },
       act("view.customize", "menu.customizeWs"),
-      SEP,
-      act("win.settings", "menu.settings"),
-      act("win.themes", "menu.themes"),
-      { label: "language.label", items: LANGUAGES.map((l): MenuItem => (l === "system" ? act("lang.system", "language.system", "radio") : { id: `lang.${l}`, text: LANGUAGE_TABLE[l].name, kind: "radio" })) },
+      // Settings, Themes and the language are in Window › Settings, their one home (#599)
     ],
   },
   {

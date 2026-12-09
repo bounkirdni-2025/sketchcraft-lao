@@ -2627,7 +2627,7 @@ export default {
   "entity.cutsTip": "Placed on a wall (or any face), it cuts a hole there, through the wall when it's thick",
   "entity.cuts": "Cuts an opening where placed",
   "entity.tagPlaceholder": "Tag (e.g. Trees)",
-  "entity.set": "Set",
+  "entity.newTag": "New tag…",
   "entity.dim.title": "Dimension",
   "entity.dim.offset": "Offset",
   "entity.dim.gap": "Extension gap",

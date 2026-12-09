@@ -2628,7 +2628,7 @@ export default {
   "entity.cutsTip": "放在墙上（或任意面上）时会在该处开洞，墙较厚时会穿透整面墙",
   "entity.cuts": "在放置处开洞",
   "entity.tagPlaceholder": "标记（例如 树木）",
-  "entity.set": "设置",
+  "entity.newTag": "新建标记…",
   "entity.dim.title": "尺寸标注",
   "entity.dim.offset": "偏移",
   "entity.dim.gap": "延伸线间隙",

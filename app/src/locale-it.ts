@@ -2628,7 +2628,7 @@ export default {
   "entity.cutsTip": "Posizionato su una parete (o su una faccia qualsiasi), vi taglia un'apertura, attraverso il muro se è spesso",
   "entity.cuts": "Taglia un'apertura dove viene posizionato",
   "entity.tagPlaceholder": "Tag (es. Alberi)",
-  "entity.set": "Imposta",
+  "entity.newTag": "Nuovo tag…",
   "entity.dim.title": "Quota",
   "entity.dim.offset": "Distanza",
   "entity.dim.gap": "Spazio linee di estensione",

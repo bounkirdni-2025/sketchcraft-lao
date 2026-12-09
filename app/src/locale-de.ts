@@ -2628,7 +2628,7 @@ export default {
   "entity.cutsTip": "Auf einer Wand (oder Fläche) platziert, schneidet es dort ein Loch, durch die Wand hindurch, wenn sie dick ist",
   "entity.cuts": "Schneidet eine Öffnung an der Platzierungsstelle",
   "entity.tagPlaceholder": "Tag (z. B. Bäume)",
-  "entity.set": "Setzen",
+  "entity.newTag": "Neuer Tag…",
   "entity.dim.title": "Bemaßung",
   "entity.dim.offset": "Abstand",
   "entity.dim.gap": "Hilfslinien-Lücke",

@@ -2628,7 +2628,7 @@ export default {
   "entity.cutsTip": "Bila ditempatkan di dinding (atau permukaan apa pun), ia memotong lubang di sana, menembus dinding bila tebal",
   "entity.cuts": "Memotong bukaan di tempat peletakan",
   "entity.tagPlaceholder": "Tag (mis. Pohon)",
-  "entity.set": "Atur",
+  "entity.newTag": "Tag baru…",
   "entity.dim.title": "Dimensi",
   "entity.dim.offset": "Offset",
   "entity.dim.gap": "Celah garis bantu",

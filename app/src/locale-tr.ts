@@ -2628,7 +2628,7 @@ export default {
   "entity.cutsTip": "Bir duvara (veya herhangi bir yüzeye) yerleştirildiğinde orada bir delik açar, kalınsa duvarı boydan boya",
   "entity.cuts": "Yerleştirildiği yerde açıklık keser",
   "entity.tagPlaceholder": "Etiket (örn. Ağaçlar)",
-  "entity.set": "Ayarla",
+  "entity.newTag": "Yeni etiket…",
   "entity.dim.title": "Ölçü",
   "entity.dim.offset": "Ofset",
   "entity.dim.gap": "Uzatma boşluğu",

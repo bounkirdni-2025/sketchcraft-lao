@@ -2628,7 +2628,7 @@ export default {
   "entity.cutsTip": "Colocado em uma parede (ou qualquer face), corta um buraco ali, atravessando a parede se for grossa",
   "entity.cuts": "Corta uma abertura onde é colocado",
   "entity.tagPlaceholder": "Tag (ex.: Árvores)",
-  "entity.set": "Definir",
+  "entity.newTag": "Nova tag…",
   "entity.dim.title": "Cota",
   "entity.dim.offset": "Afastamento",
   "entity.dim.gap": "Folga das linhas de extensão",

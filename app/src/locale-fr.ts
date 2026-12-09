@@ -2628,7 +2628,7 @@ export default {
   "entity.cutsTip": "Placé sur un mur (ou une face), il y découpe un trou, à travers le mur s'il est épais",
   "entity.cuts": "Découpe une ouverture à l'endroit où il est placé",
   "entity.tagPlaceholder": "Étiquette (p. ex. Arbres)",
-  "entity.set": "Définir",
+  "entity.newTag": "Nouvelle étiquette…",
   "entity.dim.title": "Cote",
   "entity.dim.offset": "Décalage",
   "entity.dim.gap": "Espace des lignes d'attache",

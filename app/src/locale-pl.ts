@@ -2628,7 +2628,7 @@ export default {
   "entity.cutsTip": "Umieszczony na ścianie (lub dowolnej powierzchni), wycina tam otwór, na wylot, gdy ściana jest gruba",
   "entity.cuts": "Wycina otwór tam, gdzie umieszczony",
   "entity.tagPlaceholder": "Tag (np. Drzewa)",
-  "entity.set": "Ustaw",
+  "entity.newTag": "Nowy tag…",
   "entity.dim.title": "Wymiar",
   "entity.dim.offset": "Odsunięcie",
   "entity.dim.gap": "Odstęp linii pomocniczej",
