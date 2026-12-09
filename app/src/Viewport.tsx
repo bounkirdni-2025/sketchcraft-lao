@@ -74,6 +74,8 @@ import { areaText, dragLabel, fillRects, gridStep, centreCorners, groundCorners,
 const MAX_ARRAY_COPIES = 360;
 /** The longest text a label in the view shows (more is in its tip) */
 const MAX_LABEL_CHARS = 160;
+/** How far (in screen pixels) Select's press must travel to be a drag box rather than a click */
+const BOX_DRAG_PX = 4;
 export { autoTagColor };
 export type { Tool, BuildSettings, FaceStyle, Backdrop, Styles, Cam, ViewportApi, PluginPoint };
 
@@ -3903,9 +3905,15 @@ export default function Viewport(props: Props) {
     const gestures = new TouchGestures();
     const gestureEvents = new WeakSet<Event>();
 
-    const moveBox = ({ e, E, op }: MoveArgs<"box">) => {
+    const moveBox = ({ e, L, E, op }: MoveArgs<"box">) => {
       op.x1 = e.clientX;
       op.y1 = e.clientY;
+      if (op.before && !boxDragged(op)) return;
+      // the press became a drag: what the press selected goes back, the box decides
+      if (op.before && !op.dragging) {
+        op.dragging = true;
+        L.setSel(op.before);
+      }
       setBox({ x0: op.x0 - E.rect.left, y0: op.y0 - E.rect.top, x1: op.x1 - E.rect.left, y1: op.y1 - E.rect.top });
       return;
     };
@@ -4641,12 +4649,18 @@ export default function Viewport(props: Props) {
         if (r.ok) L.setSel(combine(sel, { ...EMPTY, edges: r.edges as number[] }, "add"));
         return;
       }
-      if (he != null) return L.setSel(combine(sel, { ...EMPTY, edges: curveOf(he) }, selMode(e)));
-      if (h) {
-        const ent = entityOf(h);
-        return L.setSel(toggle(sel, ent.kind, ent.id, selMode(e)));
+      // a press on something selects it at once; dragging on from there is still a box (SketchUp's select), which
+      // replaces that click (#597: over a reference image, everything is on something)
+      let before: Sel | undefined;
+      if (he != null || h) {
+        before = sel;
+        if (he != null) L.setSel(combine(sel, { ...EMPTY, edges: curveOf(he) }, selMode(e)));
+        else {
+          const ent = entityOf(h!);
+          L.setSel(toggle(sel, ent.kind, ent.id, selMode(e)));
+        }
       }
-      st.current.op = { t: "box", x0: e.clientX, y0: e.clientY, x1: e.clientX, y1: e.clientY, mode: selMode(e) };
+      st.current.op = { t: "box", x0: e.clientX, y0: e.clientY, x1: e.clientX, y1: e.clientY, mode: selMode(e), before };
       el.setPointerCapture(e.pointerId);
       return;
     };
@@ -5496,13 +5510,19 @@ export default function Viewport(props: Props) {
         el.releasePointerCapture(e.pointerId);
         st.current.op = null;
         setBox(null);
-        if (Math.hypot(op.x1 - op.x0, op.y1 - op.y0) < 4) {
-          if (op.mode === "replace") L.setSel(EMPTY);
+        if (!boxDragged(op)) {
+          // a click: on something it has already selected it; on nothing it clears
+          if (!op.before && op.mode === "replace") L.setSel(EMPTY);
           return;
         }
-        L.setSel(combine(selNow(), boxSelect(op), op.mode));
+        L.setSel(combine(op.before ?? selNow(), boxSelect(op), op.mode));
       }
     };
+
+    /** Whether the pointer went far enough for a box rather than a click */
+    function boxDragged(op: Extract<Op, { t: "box" }>): boolean {
+      return Math.hypot(op.x1 - op.x0, op.y1 - op.y0) >= BOX_DRAG_PX;
+    }
 
     /** Left-to-right drag: things fully inside. Right-to-left: anything it touches. */
     function boxSelect(op: Extract<Op, { t: "box" }>): Sel {
