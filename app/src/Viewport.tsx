@@ -20,6 +20,7 @@ import { GTAOPass } from "three/examples/jsm/postprocessing/GTAOPass.js";
 import { setupAO, skipAO, syncAO } from "./viewport/ao";
 import { openingSpot } from "./viewport/openingspot";
 import { cornerNear } from "./viewport/corner";
+import { pickAmongTies } from "./viewport/picktie";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { Line2 } from "three/examples/jsm/lines/Line2.js";
@@ -2035,11 +2036,22 @@ export default function Viewport(props: Props) {
     // ignore what the section plane cut away
     if (st.current.section) hits = hits.filter((h) => st.current.section!.distanceToPoint(h.point) >= -1e-4);
     else if (st.current.cutaway) hits = hits.filter((h) => st.current.cutaway!.distanceToPoint(h.point) >= -1e-4);
-    const hit = hits[0];
-    if (!hit || hit.faceIndex == null) return null;
+    hits = hits.filter((h) => h.faceIndex != null);
+    if (!hits.length) return null;
     // (the pick mesh's triangles are the scene's lists less the instanced copies, or all of them when those are expanded)
     const lists = T.inst ? s.rest ?? s : s;
-    const owner = hit.object.userData.instIds ? (hit.object.userData.instIds as Uint32Array)[hit.instanceId ?? 0] : hit.object.userData.owner != null ? (hit.object.userData.owner as number) : hit.object === T.editMesh ? s.editTriFace[hit.faceIndex] : lists.triFace[hit.faceIndex];
+    const ownerOf = (h: THREE.Intersection) => (h.object.userData.instIds ? (h.object.userData.instIds as Uint32Array)[h.instanceId ?? 0] : h.object.userData.owner != null ? (h.object.userData.owner as number) : h.object === T.editMesh ? s.editTriFace[h.faceIndex!] : lists.triFace[h.faceIndex!]);
+    // faces at the same depth (a shape drawn flat on a grouped one) go the same way every time (#598)
+    const open = s.activeGroup ?? null;
+    const owners = hits.map(ownerOf);
+    const at = pickAmongTies(
+      hits.map((h, i) => {
+        const f = faceById(owners[i]);
+        return { distance: h.distance, inOpen: !!f && (f.group ?? null) === open, area: f?.area ?? Infinity };
+      })
+    );
+    const hit = hits[at];
+    const owner = owners[at];
     const face = faceById(owner);
     // a see-through picture here, or just behind in the same plane (under what was traced on it)
     let sheet: Pick["sheet"];
@@ -2056,7 +2068,7 @@ export default function Viewport(props: Props) {
         break;
       }
     }
-    return { face, owner, point: hit.point.clone(), distance: hit.distance, tri: hit.object === T.pickMesh ? hit.faceIndex : undefined, sheet };
+    return { face, owner, point: hit.point.clone(), distance: hit.distance, tri: hit.object === T.pickMesh ? hit.faceIndex! : undefined, sheet };
   }
 
   /** A corner of loose geometry (or of the open group) under the cursor, for
@@ -2334,6 +2346,7 @@ export default function Viewport(props: Props) {
           const c = live.current.color;
           T.overlay.add(overlayMesh(hp, 0.7, new THREE.Color(c[0], c[1], c[2]).getHex()));
         } else if (tool === "push" || tool === "offset" || tool === "inset") T.overlay.add(overlayMesh(hp, 0.22));
+        else if (tool === "select") T.overlay.add(hoverOutline(hoverOwners(h), hp));
         else T.overlay.add(overlayMesh(hp, 0.1));
       }
     }
@@ -2407,6 +2420,19 @@ export default function Viewport(props: Props) {
       st.current.wall = { ...now, plan: r.ok ? (r as unknown as WallPlan) : null };
       drawOverlay();
     });
+  }
+
+  /** Select's hover: a thin outline round what a click would take, the faces' edges (or a box round a component),
+   *  never a fill, which read as already selected (#598). */
+  function hoverOutline(owners: Set<number>, tris: number[]): THREE.Object3D {
+    const seg: number[] = [];
+    for (const id of owners) {
+      const o = faceById(id)?.outer;
+      if (!o) continue;
+      o.forEach((a, i) => seg.push(...a, ...o[(i + 1) % o.length]));
+    }
+    if (seg.length) return lines(seg, ACCENT, false);
+    return new THREE.Box3Helper(new THREE.Box3().setFromBufferAttribute(new THREE.Float32BufferAttribute(tris, 3)), new THREE.Color(ACCENT));
   }
 
   /** What hovering this owner would select (a whole group, unless it's open). */
