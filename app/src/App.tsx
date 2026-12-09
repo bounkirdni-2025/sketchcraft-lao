@@ -355,7 +355,7 @@ function ModelingApp() {
   const [showRoundCorner, setShowRoundCorner] = useState(false);
   const [showSimplify, setShowSimplify] = useState(false);
   const [joint, setJoint] = useState<{ kind: JointKind; boards: [number, number] } | null>(null);
-  const { preference, setPreference, t: tr } = useLocale();
+  const { t: tr } = useLocale();
   // the latest wording, for callbacks that must keep their identity
   const trRef = useRef(tr);
   trRef.current = tr;
@@ -1348,7 +1348,6 @@ function ModelingApp() {
     workspace: wsId,
     styles,
     layout,
-    language: preference,
     showLeft: oneSidebar(layout) ? ws.showLeft || ws.showRight : ws.showLeft,
     showRight: oneSidebar(layout) ? ws.showLeft || ws.showRight : ws.showRight,
     leftTabs: panelTabs(wsId, layout),
@@ -1469,7 +1468,6 @@ function ModelingApp() {
       api.current?.pickSolids(op, label);
     },
     mesh: (op) => void meshOp(op),
-    setLanguage: setPreference,
     open: {
       graphEditor: () => setAnim({ graph: true }),
       dopeSheet: () => setAnim({ sheet: true }),

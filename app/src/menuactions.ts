@@ -3,7 +3,7 @@
 // has a second implementation of anything. Pure (no React): the Vitest suite builds this with stand-ins.
 
 import type { Styles, Tool } from "./Viewport";
-import { BACKGROUNDS, EXPORT_FORMATS, FACE_STYLES, LANGUAGES, LAYOUTS } from "./menumodel";
+import { BACKGROUNDS, EXPORT_FORMATS, FACE_STYLES, LAYOUTS } from "./menumodel";
 import { WORKSPACES, type Layout } from "./workspace";
 import { WHEEL_MODES, type WheelMode } from "./viewport/wheel";
 import { liveAvailable } from "./viewport/live";
@@ -34,7 +34,6 @@ export interface MenuCtx {
   workspace: string;
   styles: Styles;
   layout: Layout;
-  language: string;
   showLeft: boolean;
   showRight: boolean;
   leftTabs: string[];
@@ -96,7 +95,7 @@ export interface MenuCtx {
   /** View › Four Views: Top, Perspective, Front and Right side by side */
   fourViews: boolean;
   toggleFourViews: () => void;
-  // panels, layout, language
+  // panels, layout
   workspaceTo: (id: string) => void;
   showTab: (tab: "outliner" | "library" | "views") => void;
   showRightPanel: () => void;
@@ -109,7 +108,6 @@ export interface MenuCtx {
   mesh: (op: "merge" | "mergeDistance" | "collapse" | "dissolve") => void;
   /** Tools › Solid Tools: run `op` on the two solids picked, or start picking them */
   solid: (op: string) => void;
-  setLanguage: (l: string) => void;
   /** the Key menu (#412): keying what is picked at the playhead */
   anim: {
     /** the Animate workspace is up */
@@ -221,7 +219,6 @@ export function buildMenuActions(c: MenuCtx): Record<string, MenuAction> {
   add("view.customize", c.open.customize);
   add("win.themes", c.open.themes);
   add("win.settings", c.open.settings);
-  for (const l of LANGUAGES) add(`lang.${l}`, () => c.setLanguage(l), true, c.language === l);
 
   // Camera
   for (const v of ["iso", "top", "front", "right", "back", "left"] as const) add(`view.${v}`, () => c.view(v), model);

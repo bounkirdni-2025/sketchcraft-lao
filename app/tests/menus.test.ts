@@ -24,7 +24,6 @@ function stub(over: Partial<MenuCtx> = {}): { ctx: MenuCtx; calls: string[] } {
     workspace: "model",
     styles: { xray: false, backEdges: false, shadows: false, edges: true, parallel: false },
     layout: "classic",
-    language: "system",
     showLeft: true,
     showRight: true,
     leftTabs: ["outliner", "library", "views"],
@@ -56,7 +55,6 @@ function stub(over: Partial<MenuCtx> = {}): { ctx: MenuCtx; calls: string[] } {
     setWheelMode: rec("setWheelMode"),
     solid: rec("solid"),
     mesh: rec("mesh"),
-    setLanguage: rec("setLanguage"),
     open: group("open"),
     anim: { on: false, available: true, autoKey: false, canPaste: false, key: rec("anim.key"), toggleAuto: rec("anim.toggleAuto"), deleteKeys: rec("anim.deleteKeys"), copyKeys: rec("anim.copyKeys"), pasteKeys: rec("anim.pasteKeys"), tangent: rec("anim.tangent") },
     checkForUpdates: rec("checkForUpdates"),
@@ -196,8 +194,8 @@ describe("what is available", () => {
     expect(buildMenuActions(stub({ leftTabs: ["pages", "outliner", "views"] }).ctx)["win.library"].enabled).toBe(false);
   });
 
-  it("ticks the current workspace, face style, projection, layout, language and panels", () => {
-    const a = buildMenuActions(stub({ workspace: "arch", layout: "side", language: "it", showLeft: false, styles: { xray: true, backEdges: false, shadows: true, edges: true, parallel: true, face: "wireframe", background: "night", notes: false } }).ctx);
+  it("ticks the current workspace, face style, projection, layout and panels", () => {
+    const a = buildMenuActions(stub({ workspace: "arch", layout: "side", showLeft: false, styles: { xray: true, backEdges: false, shadows: true, edges: true, parallel: true, face: "wireframe", background: "night", notes: false } }).ctx);
     expect(a["ws.arch"].checked).toBe(true);
     expect(a["ws.model"].checked).toBe(false);
     expect(a["view.face.wireframe"].checked).toBe(true);
@@ -206,15 +204,6 @@ describe("what is available", () => {
     expect(a["view.parallel"].checked).toBe(true);
     expect(a["view.perspective"].checked).toBe(false);
     expect(a["view.layout.side"].checked).toBe(true);
-    expect(a["lang.it"].checked).toBe(true);
-    const zh = buildMenuActions(stub({ language: "zh" }).ctx);
-    expect(zh["lang.zh"].checked).toBe(true);
-    expect(zh["lang.it"].checked).toBe(false);
-    for (const lang of ["fr", "es", "de", "pt"] as const) {
-      const m = buildMenuActions(stub({ language: lang }).ctx);
-      expect(m[`lang.${lang}`].checked).toBe(true);
-      expect(m["lang.en"].checked).toBe(false);
-    }
     expect(a["view.panel.left"].checked).toBe(false);
     expect(a["view.panel.right"].checked).toBe(true);
     expect(a["view.xray"].checked).toBe(true);
