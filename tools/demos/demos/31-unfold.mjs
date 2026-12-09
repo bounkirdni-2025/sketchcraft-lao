@@ -2,6 +2,7 @@ import { installDownload, exec } from '../lib.mjs';
 import { kit } from '../plugindemo.mjs';
 export default {
   name: 'unfold-to-flat', title: 'Plugins: Unfold to flat', topic: 'Plugins',
+  plugin: 'unfold-to-flat', // its picture in the plugin library (capture.mjs --stills)
   about: 'Unfold to flat: lay a shape flat as a net with dashed folds and glue tabs, for papercraft, patterns and sheet metal.',
   async setup() { installDownload('unfold-to-flat', 'unfold-to-flat'); await exec({ cmd: 'new' }); },
   async steps(h) {

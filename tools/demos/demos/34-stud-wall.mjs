@@ -2,6 +2,7 @@ import { installDownload, exec } from '../lib.mjs';
 import { kit } from '../plugindemo.mjs';
 export default {
   name: 'stud-wall', title: 'Plugins: Stud wall', topic: 'Plugins',
+  plugin: 'stud-wall', // its picture in the plugin library (capture.mjs --stills)
   about: 'Stud wall: click along the floor and it frames the walls with plates and studs at the spacing you pick.',
   async setup() { installDownload('framing', 'stud-wall'); await exec({ cmd: 'new' }); },
   async steps(h) {

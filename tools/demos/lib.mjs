@@ -205,6 +205,7 @@ export async function runJsonl(file) {
  *   await h.glide(x, y, { frames })          move the mouse there, filmed
  *   await h.type('2.6')                      type (into the Value box), Enter
  *   await h.key('p', 'Push/Pull')            press a key, with a key badge
+ *   await h.keep()                           the moment to take as the plugin's picture (capture.mjs --stills)
  */
 export function recorder(page, dir) {
   let n = 0;

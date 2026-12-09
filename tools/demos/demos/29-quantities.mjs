@@ -2,6 +2,7 @@ import { installDownload, exec } from '../lib.mjs';
 import { kit } from '../plugindemo.mjs';
 export default {
   name: 'quantities', title: 'Plugins: Quantities', topic: 'Plugins',
+  plugin: 'quantities', // its picture in the plugin library (capture.mjs --stills)
   about: 'Quantities: counts, areas, volumes, lengths and costs by tag, material or component, as a table or a CSV.',
   async setup() { installDownload('quantities', 'quantities'); await exec({ cmd: 'new' }); },
   async steps(h) {
